@@ -877,7 +877,8 @@ const ritual = {
   wishTarget: 0,
   wishT: 0,
   holdPinch: 0,
-  holdHeart: 0,           // 🫶 / 🫰 比心保持
+  holdHeart: 0,           // 🫰 单手比心保持
+  waitHeartRelease: false,// 捏合点火后需先松开一次手，防止紧接着误触发比心
   holdPeace: 0,           // ✌🏻 比耶保持
   holdThumb: 0,           // 👍🏻 点赞保持
   holdFinger: 0,          // ☝🏻 比 1 保持
@@ -2621,7 +2622,7 @@ function setCamUI(on) {
   dotEl.className = 'dot' + (on ? ' live' : '');
   camPlaceholder.style.display = on ? 'none' : 'flex';
   hintEl.textContent = on
-    ? '🫶 比心 21 · ✌🏻 变花束 · ☝🏻 展照片 · 👍🏻 回蛋糕 · 🌬️ 吹蜡烛'
+    ? '🫰 单手比心 21 · ✌🏻 变花束 · ☝🏻 展照片 · 👍🏻 回蛋糕 · 🌬️ 吹蜡烛'
     : '拖拽旋转 · 滚轮缩放 · 点击画面切换扩散 / 聚拢';
 }
 
@@ -2659,7 +2660,7 @@ async function startCamera() {
         locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`
       });
       hands.setOptions({
-        maxNumHands: 2,          // 支持双手比心 🫶 与单手比心 🫰
+        maxNumHands: 1,          // 全程单手识别（含单手比心 🫰），更稳更省性能
         modelComplexity: 0,
         minDetectionConfidence: 0.6,
         minTrackingConfidence: 0.55,
@@ -2748,34 +2749,13 @@ function onHandResults(results) {
 
   gesture.active = true;
   gesture.lastSeen = performance.now();
-  analyzeHand(list[0], list);
+  analyzeHand(list[0]);
 }
 
 let lastHandTime = 0;
 const pct = v => Math.round(clamp01(v) * 100);
 
-function detectTwoHandHeart(list) {
-  if (!list || list.length < 2) return false;
-  const a = list[0], b = list[1];
-  const d2 = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-  const pA = Math.max(0.03, d2(a[0], a[9]));
-  const pB = Math.max(0.03, d2(b[0], b[9]));
-  const palm = (pA + pB) * 0.5;
-
-  // 双手比心 🫶：两手食指尖（或中指尖）靠近在上方，两手拇指尖靠近在下方
-  const topDist = Math.min(d2(a[8], b[8]), d2(a[12], b[12]));
-  const thumbDist = d2(a[4], b[4]);
-  const avgTopY = (a[8].y + b[8].y) * 0.5;
-  const avgThumbY = (a[4].y + b[4].y) * 0.5;
-  const wristDist = d2(a[0], b[0]);
-
-  return topDist < palm * 1.45 &&
-    thumbDist < palm * 1.55 &&
-    avgTopY < avgThumbY + palm * 0.35 &&
-    wristDist > palm * 0.45;
-}
-
-function analyzeHand(lm, allHands = [lm]) {
+function analyzeHand(lm) {
   const d = (i, j) => Math.hypot(
     lm[i].x - lm[j].x,
     lm[i].y - lm[j].y,
@@ -2799,12 +2779,19 @@ function analyzeHand(lm, allHands = [lm]) {
   const opennessRaw = clamp01((ext + (thumbExt ? 1 : 0)) / 5);
   const pinchRaw = clamp01((0.66 - d(4, 8) / palm) / 0.42);
 
-  // 🫶 / 🫰 比心：支持双手比心 🫶 与单手手指比心 🫰（拇指与食指交叉贴近，中/无名/小指收拢）
-  const twoHandHeart = detectTwoHandHeart(allHands);
-  const fingerHeart = (d(4, 8) / palm < 0.48 || d(4, 6) / palm < 0.42) &&
-    !middleExt && !ringExt && !pinkyExt &&
-    lm[8].y < lm[0].y - palm * 0.35;
-  const heart = twoHandHeart || fingerHeart;
+  // 🫰 单手比心（严格区分握拳与放松手）：
+  // 1) 中指/无名指/小指收拢；
+  // 2) 食指与拇指都向上伸起（远离手腕、高于指根，且食指尖明显高于收拢的中指尖，彻底排除握拳）；
+  // 3) 拇指尖(4)与食指尖(8)/远端关节(7)紧密贴近交叉（不再用易误触握拳的关节 6）
+  const threeCurled = !middleExt && !ringExt && !pinkyExt;
+  const heartRaised = d(8, 0) / palm > 1.15 &&
+    d(4, 0) / palm > 1.08 &&
+    lm[8].y < lm[5].y - palm * 0.22 &&
+    lm[4].y < lm[5].y - palm * 0.16 &&
+    lm[8].y < lm[12].y - palm * 0.14;
+  const heartCross = Math.min(d(4, 8), d(4, 7)) / palm < 0.36 &&
+    Math.abs(lm[4].y - lm[8].y) < palm * 0.32;
+  const heart = threeCurled && heartRaised && heartCross;
 
   // ☝🏻 比 1：仅食指伸直，中/无名/小指明确收拢（拇指自然收拢，不作要求）
   const oneFinger = indexExt && !middleExt && !ringExt && !pinkyExt;
@@ -2867,8 +2854,10 @@ function analyzeHand(lm, allHands = [lm]) {
     let label;
     if (ritual.stage === 'unlit' && gesture.pinch > 0.58) {
       label = `检测到：捏合聚拢 · 保持 ${pct(ritual.holdPinch / 0.8)}% 点燃蜡烛`;
+    } else if (ritual.stage === 'lit' && ritual.waitHeartRelease) {
+      label = '蜡烛已点燃 · 先松开手指，再单手比心 🫰';
     } else if (ritual.stage === 'lit' && heart) {
-      label = `检测到：比心 🫶 · 保持 ${pct(ritual.holdHeart / HEART_HOLD)}% 点亮 21 岁`;
+      label = `检测到：单手比心 🫰 · 保持 ${pct(ritual.holdHeart / HEART_HOLD)}% 点亮 21 岁`;
     } else if (ritual.stage === 'age21' && peace) {
       label = `检测到：比耶 ✌🏻 · 保持 ${pct(ritual.holdPeace / PEACE_HOLD)}% 变出花束`;
     } else if (ritual.stage === 'bouquet' && oneFinger) {
@@ -2882,7 +2871,7 @@ function analyzeHand(lm, allHands = [lm]) {
     } else if (ritual.stage === 'age21') {
       label = '21 岁生日快乐 👑 · 比个耶 ✌🏻 变出花束';
     } else if (ritual.stage === 'lit') {
-      label = '比个心 🫶 / 🫰 点亮专属 21 岁';
+      label = '单手比个心 🫰 点亮专属 21 岁';
     } else if (ritual.stage === 'gathered') {
       label = '闭上眼睛，默念你的心愿 · 点下方按钮许愿';
     } else if (gesture.pinch > 0.58) {
@@ -2916,14 +2905,22 @@ function updateRitualGestures(dt) {
     }
   }
 
-  // ② 比心（双手 🫶 或单手 🫰）保持 0.7 秒 → 粒子变成发光数字 21
+  // ② 单手比心 🫰 保持 0.7 秒 → 粒子变成发光数字 21
+  // 防连触保护：刚捏合点火完需先松开手指，且至少停留 0.6 秒欣赏烛火后再响应比心
   if (ritual.stage === 'lit') {
-    ritual.holdHeart = gesture.heart
-      ? ritual.holdHeart + dt
-      : Math.max(0, ritual.holdHeart - dt * 1.6);
-    if (ritual.holdHeart >= HEART_HOLD) {
+    if (ritual.waitHeartRelease) {
       ritual.holdHeart = 0;
-      age21Morph('比心手势');
+      if (!gesture.heart && gesture.pinch < 0.45) {
+        ritual.waitHeartRelease = false;
+      }
+    } else if (ritual.t >= 0.6) {
+      ritual.holdHeart = gesture.heart
+        ? ritual.holdHeart + dt
+        : Math.max(0, ritual.holdHeart - dt * 1.6);
+      if (ritual.holdHeart >= HEART_HOLD) {
+        ritual.holdHeart = 0;
+        age21Morph('单手比心');
+      }
     }
   }
 
@@ -3203,12 +3200,19 @@ function igniteCandle(source) {
   ritual.smoke = 0;
   ritual.holdPinch = 0;
   ritual.holdHeart = 0;
+  // 若是通过捏合手势点燃的，要求先松开一次手指再识别单手比心，避免连跳进 21
+  ritual.waitHeartRelease = source === '捏合手势';
   // 确保点燃蜡烛时粒子一定完整聚拢成蛋糕
   state.spreadTarget = 0;
   state.age21Target = 0;
   state.bouquetTarget = 0;
   SoundEngine.sfxIgnite();
-  setStatus(`蜡烛已点燃（${source}）· 比个心 🫶 / 🫰 点亮 21 岁`, true);
+  setStatus(
+    ritual.waitHeartRelease
+      ? `蜡烛已点燃（${source}）· 先松开手，再单手比心 🫰 点亮 21 岁`
+      : `蜡烛已点燃（${source}）· 单手比心 🫰 点亮 21 岁`,
+    true
+  );
   syncRitualUI();
 }
 
@@ -3429,9 +3433,9 @@ function syncRitualUI() {
         <span class="ritual-tip">点蜡烛火焰 / 捏合手势保持 0.8 秒</span>`;
       break;
     case 'lit':
-      html = `<span class="ritual-label">② 比心 🫶 点亮 21 岁</span>
+      html = `<span class="ritual-label">② 单手比心 🫰 点亮 21 岁</span>
         <button class="btn primary" data-act="age21">比心 / 变出 21</button>
-        <span class="ritual-tip">双手比心 🫶 或单手比心 🫰，保持 0.7 秒</span>`;
+        <span class="ritual-tip">拇指与食指指尖竖起交叉贴近，其余三指收拢，保持 0.7 秒</span>`;
       break;
     case 'age21':
       html = `<span class="ritual-label">③ 比耶 ✌🏻 变出花束</span>
