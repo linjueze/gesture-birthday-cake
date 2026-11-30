@@ -775,9 +775,10 @@ const TRANSITION = {
   navDelay: 250
 };
 
-const PEACE_HOLD = 0.7;    // ✌🏻 确认时长（秒）
-const THUMB_HOLD = 0.7;    // 👍🏻 确认时长（秒）
+const HEART_HOLD = 0.7;    // 🫶 / 🫰 比心确认时长（秒）
+const PEACE_HOLD = 0.7;    // ✌🏻 比耶确认时长（秒）
 const FINGER_HOLD = 0.7;   // ☝🏻 比 1 确认时长（秒）
+const THUMB_HOLD = 0.7;    // 👍🏻 点赞确认时长（秒）
 const WISH_DURATION = 2.8; // 许愿反馈动画时长（秒）
 
 import * as THREE from 'three';
@@ -830,7 +831,8 @@ scene.add(cakeGroup);
 
 const state = {
   spread: 0, spreadTarget: 0,
-  bouquet: 0, bouquetTarget: 0,   // 0=蛋糕 1=花束
+  age21: 0, age21Target: 0,       // 0=非21 1=发光数字21
+  bouquet: 0, bouquetTarget: 0,   // 0=非花束 1=花束
   viewYaw: 0, viewYawTarget: 0,
   viewPitch: 0.18, viewPitchTarget: 0.18,
   dist: 6.4, distTarget: 6.4,
@@ -846,6 +848,7 @@ const gesture = {
   lastSeen: 0,
   openness: 0,
   pinch: 0,
+  heart: false,
   peace: false,
   thumbsUp: false,
   oneFinger: false,
@@ -854,10 +857,10 @@ const gesture = {
 };
 
 /* ============================================================================
-   2. 仪式状态机（6 步）
+   2. 仪式状态机（7 步）
    ---------------------------------------------------------------------------
-   unlit → lit → bouquet → posed → gathered → wishing → ready → blown
-   点燃    花束   照片环绕    回蛋糕    许愿中     待吹灭     已完成
+   unlit → lit → age21 → bouquet → posed → gathered → wishing → ready → blown
+   点燃    比心21  比耶花束  比1照片    点赞回蛋糕   许愿中      待吹灭     已完成
    ========================================================================== */
 const ritual = {
   stage: 'unlit',
@@ -874,8 +877,9 @@ const ritual = {
   wishTarget: 0,
   wishT: 0,
   holdPinch: 0,
-  holdPeace: 0,
-  holdThumb: 0,
+  holdHeart: 0,           // 🫶 / 🫰 比心保持
+  holdPeace: 0,           // ✌🏻 比耶保持
+  holdThumb: 0,           // 👍🏻 点赞保持
   holdFinger: 0,          // ☝🏻 比 1 保持
   wishSeq: 0,             // 许愿反馈动画进度（秒）
   photoOut: 0,            // 照片淡出进度 0..1
@@ -1313,8 +1317,188 @@ function buildBouquetTargets(count) {
   return { pos, col, size: siz, filled: w };
 }
 
+/* ============================================================================
+   3.6 发光数字「21」目标坐标（比心触发 · 21 岁生日专属）
+   ---------------------------------------------------------------------------
+   采用精确参数贝塞尔曲线 + 3D 立体管状壳层/亮核采样 + 顶部小皇冠 + 倾斜星环，
+   保证在任意系统上字形都清晰锐利、自带立体厚度与香槟玫瑰金渐变。
+   ========================================================================== */
+function buildAge21Targets(count) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const siz = new Float32Array(count);
+  let w = 0;
+
+  const C_CORE  = HEX(0xfff5de);   // 暖白金核心
+  const C_GOLD  = HEX(0xffc978);   // 香槟暖金
+  const C_ROSE  = HEX(0xff8fab);   // 玫瑰粉金
+  const C_CROWN = HEX(0xffd86b);   // 皇冠亮金
+  const C_JEWEL = HEX(0xff6b9d);   // 皇冠尖端红粉星芒
+  const C_RING  = HEX(0xffe2b0);   // 倾斜细星环
+  const BRIGHT  = 0.80;
+
+  const put = (x, y, z, c, size = 1) => {
+    if (w >= count) return;
+    const i = w * 3;
+    pos[i] = x;
+    pos[i + 1] = y;
+    pos[i + 2] = z;
+    col[i] = clamp01(c[0] * BRIGHT);
+    col[i + 1] = clamp01(c[1] * BRIGHT);
+    col[i + 2] = clamp01(c[2] * BRIGHT);
+    siz[w] = size;
+    w++;
+  };
+
+  // 三次贝塞尔采样辅助
+  const cubic = (p0, p1, p2, p3, t) => {
+    const u = 1 - t;
+    return [
+      u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+      u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]
+    ];
+  };
+  const cubicTan = (p0, p1, p2, p3, t) => {
+    const u = 1 - t;
+    const dx = 3 * u * u * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0]);
+    const dy = 3 * u * u * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1]);
+    const l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l]; // 单位法向量
+  };
+
+  /** 沿 2D 贝塞尔曲线生成 3D 立体笔画（外轮廓壳层清晰 + 内部暖金亮核） */
+  function sampleCurve(p0, p1, p2, p3, n, halfW, halfZ, colA, colB) {
+    for (let i = 0; i < n; i++) {
+      const t = Math.random();
+      const [cx, cy] = cubic(p0, p1, p2, p3, t);
+      const [nx, ny] = cubicTan(p0, p1, p2, p3, t);
+      const isShell = Math.random() < 0.58;
+      const ang = Math.random() * Math.PI * 2;
+      const rScale = isShell ? rand(0.84, 1.04) : Math.sqrt(Math.random()) * 0.78;
+      const offN = Math.cos(ang) * halfW * rScale;
+      const offZ = Math.sin(ang) * halfZ * rScale;
+
+      const x = cx + nx * offN;
+      const y = cy + ny * offN;
+      const z = offZ;
+
+      const gradT = clamp01((y - 0.36) / 1.58);
+      const baseC = mixC(colB, colA, gradT);
+      const c = isShell ? jitC(baseC, 0.03) : jitC(mixC(C_CORE, baseC, 0.32), 0.025);
+      put(x, y, z, c, isShell ? rand(1.12, 1.38) : rand(0.92, 1.15));
+    }
+  }
+
+  /** 直线段 3D 立体笔画 */
+  function sampleSeg(p0, p1, n, halfW, halfZ, colA, colB) {
+    const m1 = [p0[0] + (p1[0] - p0[0]) / 3, p0[1] + (p1[1] - p0[1]) / 3];
+    const m2 = [p0[0] + (p1[0] - p0[0]) * 2 / 3, p0[1] + (p1[1] - p0[1]) * 2 / 3];
+    sampleCurve(p0, m1, m2, p1, n, halfW, halfZ, colA, colB);
+  }
+
+  /* ---- 1. 数字「2」（左侧 x ∈ [-1.24, -0.14], y ∈ [0.38, 1.94]）约 47% ---- */
+  const n2 = Math.floor(count * 0.47);
+  // 顶部圆润拱弧
+  sampleCurve([-1.14, 1.54], [-1.06, 2.02], [-0.22, 2.02], [-0.20, 1.50],
+    Math.floor(n2 * 0.36), 0.078, 0.14, C_GOLD, C_ROSE);
+  // 右上斜扫至左下角（带柔和优雅弧度）
+  sampleCurve([-0.20, 1.50], [-0.20, 1.14], [-0.78, 0.80], [-1.20, 0.40],
+    Math.floor(n2 * 0.36), 0.078, 0.14, C_GOLD, C_ROSE);
+  // 底部利落水平横杠
+  sampleSeg([-1.20, 0.40], [-0.18, 0.40],
+    Math.floor(n2 * 0.24), 0.076, 0.14, C_GOLD, C_ROSE);
+  // 右下角微翘衬线收笔
+  sampleSeg([-0.18, 0.40], [-0.14, 0.52],
+    Math.floor(n2 * 0.04), 0.052, 0.11, C_GOLD, C_CORE);
+
+  /* ---- 2. 数字「1」（右侧 x ∈ [0.28, 1.12], y ∈ [0.38, 1.94]）约 33% ---- */
+  const n1 = Math.floor(count * 0.33);
+  // 顶部优雅左斜钩
+  sampleCurve([0.34, 1.62], [0.50, 1.70], [0.64, 1.82], [0.74, 1.94],
+    Math.floor(n1 * 0.20), 0.068, 0.13, C_CORE, C_GOLD);
+  // 笔直挺拔主竖柱
+  sampleSeg([0.74, 1.94], [0.74, 0.40],
+    Math.floor(n1 * 0.58), 0.082, 0.145, C_GOLD, C_ROSE);
+  // 底部对称稳重底座横杠
+  sampleSeg([0.34, 0.40], [1.14, 0.40],
+    Math.floor(n1 * 0.22), 0.072, 0.135, C_GOLD, C_ROSE);
+
+  /* ---- 3. 俏皮倾斜小皇冠 👑（戴在数字「2」顶部左上方）约 7.5% ---- */
+  const nCrown = Math.floor(count * 0.075);
+  const crCx = -0.78, crCy = 2.16, crRot = 0.24; // 微向左倾约 14°
+  const cosC = Math.cos(crRot), sinC = Math.sin(crRot);
+  const putCrown = (lx, ly, lz, c, s = 1.15) => {
+    const x = crCx + lx * cosC - ly * sinC;
+    const y = crCy + lx * sinC + ly * cosC;
+    put(x, y, lz, c, s);
+  };
+  const crownPts = [
+    [-0.23, -0.09], [-0.28, 0.13], [-0.11, 0.01], [0.0, 0.18],
+    [0.11, 0.01], [0.28, 0.13], [0.23, -0.09], [-0.23, -0.09]
+  ];
+  const nCrownEdge = Math.floor(nCrown * 0.78);
+  for (let i = 0; i < nCrownEdge; i++) {
+    const segIdx = Math.floor(Math.random() * (crownPts.length - 1));
+    const a = crownPts[segIdx], b = crownPts[segIdx + 1];
+    const t = Math.random();
+    const lx = a[0] + (b[0] - a[0]) * t + rand(-0.014, 0.014);
+    const ly = a[1] + (b[1] - a[1]) * t + rand(-0.014, 0.014);
+    const lz = rand(-0.045, 0.045);
+    putCrown(lx, ly, lz, jitC(mixC(C_CROWN, C_CORE, Math.random() * 0.45), 0.03), rand(1.15, 1.4));
+  }
+  // 皇冠 3 颗尖端小宝石
+  const jewels = [[-0.28, 0.155], [0.0, 0.205], [0.28, 0.155]];
+  for (let i = 0; i < nCrown - nCrownEdge; i++) {
+    const jw = jewels[i % jewels.length];
+    const th = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * 0.035;
+    putCrown(jw[0] + Math.cos(th) * r, jw[1] + Math.sin(th) * r, rand(-0.03, 0.03),
+      jitC(mixC(C_JEWEL, C_CORE, 0.35), 0.03), rand(1.3, 1.55));
+  }
+
+  /* ---- 4. 优雅倾斜星环 + 4 颗四芒闪星（环绕「21」）约 8.5% ---- */
+  const nRing = Math.floor(count * 0.085);
+  const ringTilt = 0.26;
+  const cosR = Math.cos(ringTilt), sinR = Math.sin(ringTilt);
+  for (let i = 0; i < Math.floor(nRing * 0.76); i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rx = 2.02 + rand(-0.05, 0.05);
+    const rz = 0.68 + rand(-0.05, 0.05);
+    const lx = Math.cos(a) * rx;
+    const ly = rand(-0.025, 0.025);
+    const lz = Math.sin(a) * rz;
+    const x = lx * cosR - ly * sinR;
+    const y = 1.12 + lx * sinR + ly * cosR;
+    const z = lz - 0.12;
+    put(x, y, z, jitC(mixC(C_RING, C_ROSE, 0.2 + 0.3 * Math.sin(a)), 0.03), rand(0.95, 1.3));
+  }
+  // 4 颗四芒星
+  const stars = [[-1.68, 1.88, 0.08, 0.17], [1.56, 1.76, 0.06, 0.15], [1.48, 0.44, 0.10, 0.13], [-1.52, 0.56, 0.06, 0.12]];
+  const nStars = nRing - Math.floor(nRing * 0.76);
+  for (let i = 0; i < nStars; i++) {
+    const st = stars[i % stars.length];
+    const axis = Math.random() < 0.5;
+    const d = (Math.random() * 2 - 1) * st[3];
+    const spread = (1 - Math.abs(d) / st[3]) * 0.022;
+    const sx = st[0] + (axis ? d : rand(-spread, spread));
+    const sy = st[1] + (axis ? rand(-spread, spread) : d);
+    put(sx, sy, st[2] + rand(-0.02, 0.02), C_CORE, rand(1.15, 1.55));
+  }
+
+  /* ---- 5. 极少量柔和氛围星尘（剩余 ~4%，绝不干扰数字轮廓） ---- */
+  while (w < count) {
+    const a = Math.random() * Math.PI * 2;
+    const r = rand(1.6, 2.55);
+    put(Math.cos(a) * r, rand(0.1, 2.35), Math.sin(a) * r * 0.45,
+      mulC(mixC(C_GOLD, C_ROSE, Math.random()), 0.55), rand(0.65, 1.0));
+  }
+
+  return { pos, col, size: siz, filled: w };
+}
+
 const PARTICLE_N = buf.pos.length / 3;
 const bouquetTargets = buildBouquetTargets(PARTICLE_N);
+const age21Targets = buildAge21Targets(PARTICLE_N);
 
 const cakeGeo = new THREE.BufferGeometry();
 cakeGeo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
@@ -1327,6 +1511,10 @@ cakeGeo.setAttribute('aFlame', new THREE.Float32BufferAttribute(buf.flame, 1));
 cakeGeo.setAttribute('aBouquet', new THREE.BufferAttribute(bouquetTargets.pos, 3));
 cakeGeo.setAttribute('aBouquetColor', new THREE.BufferAttribute(bouquetTargets.col, 3));
 cakeGeo.setAttribute('aBouquetSize', new THREE.BufferAttribute(bouquetTargets.size, 1));
+// 21 岁发光数字目标：静态数据，创建时上传一次即可
+cakeGeo.setAttribute('aAge21', new THREE.BufferAttribute(age21Targets.pos, 3));
+cakeGeo.setAttribute('aAge21Color', new THREE.BufferAttribute(age21Targets.col, 3));
+cakeGeo.setAttribute('aAge21Size', new THREE.BufferAttribute(age21Targets.size, 1));
 
 /* ============================================================================
    4. 着色器
@@ -1342,7 +1530,8 @@ uniform float uBurst;
 uniform float uSmoke;
 uniform float uSmokeT;
 uniform float uAir;      // 吹气强度：让火焰随气流摇曳
-uniform float uBouquet;  // 0=蛋糕 1=花束
+uniform float uAge21;    // 0=非21 1=发光数字21
+uniform float uBouquet;  // 0=非花束 1=花束
 
 attribute vec3 aScatter;
 attribute vec3 aColor;
@@ -1351,14 +1540,22 @@ attribute float aSeed;
 attribute float aFlame;
 attribute vec3 aBouquet;        // 花束形态目标坐标
 attribute vec3 aBouquetColor;   // 花束形态颜色
-attribute float aBouquetSize;   // 花束形态下的尺寸倍率（花瓣 1.0 / 满天星小点 / 纸边更实）
+attribute float aBouquetSize;   // 花束形态下的尺寸倍率
+attribute vec3 aAge21;          // 21 岁数字目标坐标
+attribute vec3 aAge21Color;     // 21 岁数字颜色
+attribute float aAge21Size;     // 21 岁数字尺寸倍率
 
 varying vec3 vColor;
 varying float vAlpha;
 varying float vBouquet;
 
 void main() {
-  vec3 base = mix(position, aBouquet, uBouquet);
+  // 重心插值：蛋糕 ↔ 21 ↔ 花束 之间任意切换都平滑过渡，绝不绕回蛋糕
+  float wCake = max(0.0, 1.0 - uAge21 - uBouquet);
+  float wSum = max(0.0001, wCake + uAge21 + uBouquet);
+  vec3 base = (position * wCake + aAge21 * uAge21 + aBouquet * uBouquet) / wSum;
+  float shapeMix = clamp(uAge21 + uBouquet, 0.0, 1.0);
+
   vec3 pos = base;
   float s = uSpread;
 
@@ -1382,7 +1579,7 @@ void main() {
   float kind = aFlame;
   float sizeMul = 1.0;
   float alpha = 1.0;
-  vec3 col = mix(aColor, aBouquetColor, uBouquet);
+  vec3 col = (aColor * wCake + aAge21Color * uAge21 + aBouquetColor * uBouquet) / wSum;
 
   if (kind > 0.5 && kind < 1.5) {
     /* —— 火焰：基础抖动 + 被风吹偏 —— */
@@ -1399,24 +1596,26 @@ void main() {
     float flic  = 0.72 + 0.28 * sin(uTime * 9.0 + aSeed * 21.0);
     float flic2 = 0.86 + 0.14 * sin(uTime * 17.0 + aSeed * 8.0);
     col *= uFlame * flic * flic2 * 1.18 * (1.0 - uAir * 0.25);
-    /* 变成花束时烛火柔和淡出 */
-    alpha = 0.92 * uIgnite * (1.0 - uBouquet);
-    sizeMul = (0.30 + 0.70 * uIgnite) * (1.0 - uAir * 0.3) * (1.0 - uBouquet * 0.6);
+    /* 变成 21 或花束时，原火焰粒子转为普通形态粒子融入造型 */
+    float flameKeep = 1.0 - shapeMix;
+    alpha = mix(1.0, 0.92 * uIgnite, flameKeep);
+    sizeMul = mix(1.0, (0.30 + 0.70 * uIgnite) * (1.0 - uAir * 0.3), flameKeep);
   } else if (kind > 1.5) {
     float life = fract(uSmokeT * 0.5 + aSeed * 0.5);
-    pos.y += life * 1.35;
-    pos.x += sin(life * 5.0 + aSeed * 23.0) * 0.26 * life;
-    pos.z += cos(life * 4.4 + aSeed * 17.0) * 0.26 * life;
-    alpha = (1.0 - life) * 0.46 * uSmoke;
-    sizeMul = 0.7 + life * 2.0;
-    col *= 0.6 + 0.4 * (1.0 - life);
+    float smokeKeep = 1.0 - shapeMix;
+    pos.y += life * 1.35 * smokeKeep;
+    pos.x += sin(life * 5.0 + aSeed * 23.0) * 0.26 * life * smokeKeep;
+    pos.z += cos(life * 4.4 + aSeed * 17.0) * 0.26 * life * smokeKeep;
+    alpha = mix(0.85, (1.0 - life) * 0.46 * uSmoke, smokeKeep);
+    sizeMul = mix(1.0, 0.7 + life * 2.0, smokeKeep);
+    col *= mix(1.0, 0.6 + 0.4 * (1.0 - life), smokeKeep);
   } else {
     pos += vec3(
       sin(uTime * 0.8 + aSeed * 12.0),
       cos(uTime * 0.7 + aSeed * 9.0),
       sin(uTime * 0.9 + aSeed * 15.0)
     ) * (0.012 * (1.0 - s));
-    col *= 1.0 + uIgnite * 0.20;
+    col *= 1.0 + uIgnite * 0.20 * (1.0 - shapeMix);
   }
 
   col = mix(col, vec3(1.0, 0.84, 0.47), uBurst * (kind > 1.5 ? 0.18 : 0.48));
@@ -1424,8 +1623,7 @@ void main() {
   col *= 1.0 + s * 0.12;
 
   sizeMul *= 1.0 + uBurst * 0.55;
-  /* 花束模式使用各自的尺寸倍率：满天星更小、包装纸边缘更实 */
-  sizeMul *= mix(1.0, aBouquetSize, uBouquet);
+  sizeMul *= (1.0 * wCake + aAge21Size * uAge21 + aBouquetSize * uBouquet) / wSum;
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -1434,11 +1632,11 @@ void main() {
   gl_PointSize = clamp(ps * (10.0 / max(0.001, -mv.z)), 0.6, 40.0);
 
   alpha *= mix(1.0, 0.78, s);
-  /* 花束模式整体降低单粒子权重：密集叠加时颜色才不会一起冲成白色 */
-  alpha *= mix(1.0, 0.62, uBouquet);
+  /* 造型模式适当压低单粒子叠加权重，保留清晰轮廓与配色层次 */
+  alpha *= (1.0 * wCake + 0.72 * uAge21 + 0.62 * uBouquet) / wSum;
   vColor = col;
   vAlpha = alpha;
-  vBouquet = uBouquet;
+  vBouquet = clamp(uBouquet + uAge21 * 0.72, 0.0, 1.0);
 }
 `;
 
@@ -1454,7 +1652,7 @@ void main() {
 
   float soft = 1.0 - smoothstep(0.0, 0.5, d);
   float core = pow(soft, 2.6);
-  /* 蛋糕：强核心增益（发光粒子感）；花束：压低核心增益，保住粉/金/绿的本来颜色 */
+  /* 蛋糕：强核心增益（发光粒子感）；花束/21：压低核心增益，保住粉/金/绿的本来颜色 */
   float boost = mix(0.6 + 2.4 * core, 0.72 + 0.68 * core, vBouquet);
   vec3 col = vColor * boost;
   gl_FragColor = vec4(col, core * vAlpha);
@@ -1473,6 +1671,7 @@ const cakeMat = new THREE.ShaderMaterial({
     uSmoke: { value: 0 },
     uSmokeT: { value: 0 },
     uAir: { value: 0 },
+    uAge21: { value: 0 },
     uBouquet: { value: 0 }
   },
   vertexShader: CAKE_VERT,
@@ -2239,6 +2438,7 @@ const SoundEngine = (() => {
       playBreath(0.24, 1500, 0.09);
       arpeggio([N.C5, N.F5, N.A5], 0.07, 0.2, 0.85);
     },
+    sfxAge21: () => arpeggio([N.F4, N.C5, N.F5, N.A5, N.C6], 0.075, 0.21, 1.35),
     sfxBouquet: () => arpeggio([N.F4, N.A4, N.C5, N.E5, N.G5, N.A5], 0.075, 0.19, 1.1),
     sfxPhotos: () => arpeggio([N.C5, N.E5, N.G5, N.A5, N.C6], 0.065, 0.17, 1.15),
     sfxPhotoClick: () => arpeggio([N.A5, N.C6], 0.045, 0.12, 0.45),
@@ -2421,7 +2621,7 @@ function setCamUI(on) {
   dotEl.className = 'dot' + (on ? ' live' : '');
   camPlaceholder.style.display = on ? 'none' : 'flex';
   hintEl.textContent = on
-    ? '☝🏻 变花束 · ✌🏻 散星空 · 👍🏻 回蛋糕 · 🌬️ 吹灭蜡烛'
+    ? '🫶 比心 21 · ✌🏻 变花束 · ☝🏻 展照片 · 👍🏻 回蛋糕 · 🌬️ 吹蜡烛'
     : '拖拽旋转 · 滚轮缩放 · 点击画面切换扩散 / 聚拢';
 }
 
@@ -2459,7 +2659,7 @@ async function startCamera() {
         locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`
       });
       hands.setOptions({
-        maxNumHands: 1,          // 许愿改为纯点击，恢复单只手以省性能、防误触
+        maxNumHands: 2,          // 支持双手比心 🫶 与单手比心 🫰
         modelComplexity: 0,
         minDetectionConfidence: 0.6,
         minTrackingConfidence: 0.55,
@@ -2530,9 +2730,11 @@ function onHandResults(results) {
 
   if (list.length === 0) {
     gesture.active = false;
+    gesture.heart = false;
     gesture.oneFinger = false;
     // 手离开画面：保持量缓缓衰减（容忍 MediaPipe 偶发丢帧），而不是立刻清零
     ritual.holdPinch *= 0.92;
+    ritual.holdHeart *= 0.92;
     ritual.holdPeace *= 0.92;
     ritual.holdThumb *= 0.92;
     ritual.holdFinger *= 0.92;
@@ -2546,13 +2748,34 @@ function onHandResults(results) {
 
   gesture.active = true;
   gesture.lastSeen = performance.now();
-  analyzeHand(list[0]);
+  analyzeHand(list[0], list);
 }
 
 let lastHandTime = 0;
 const pct = v => Math.round(clamp01(v) * 100);
 
-function analyzeHand(lm) {
+function detectTwoHandHeart(list) {
+  if (!list || list.length < 2) return false;
+  const a = list[0], b = list[1];
+  const d2 = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const pA = Math.max(0.03, d2(a[0], a[9]));
+  const pB = Math.max(0.03, d2(b[0], b[9]));
+  const palm = (pA + pB) * 0.5;
+
+  // 双手比心 🫶：两手食指尖（或中指尖）靠近在上方，两手拇指尖靠近在下方
+  const topDist = Math.min(d2(a[8], b[8]), d2(a[12], b[12]));
+  const thumbDist = d2(a[4], b[4]);
+  const avgTopY = (a[8].y + b[8].y) * 0.5;
+  const avgThumbY = (a[4].y + b[4].y) * 0.5;
+  const wristDist = d2(a[0], b[0]);
+
+  return topDist < palm * 1.45 &&
+    thumbDist < palm * 1.55 &&
+    avgTopY < avgThumbY + palm * 0.35 &&
+    wristDist > palm * 0.45;
+}
+
+function analyzeHand(lm, allHands = [lm]) {
   const d = (i, j) => Math.hypot(
     lm[i].x - lm[j].x,
     lm[i].y - lm[j].y,
@@ -2576,6 +2799,13 @@ function analyzeHand(lm) {
   const opennessRaw = clamp01((ext + (thumbExt ? 1 : 0)) / 5);
   const pinchRaw = clamp01((0.66 - d(4, 8) / palm) / 0.42);
 
+  // 🫶 / 🫰 比心：支持双手比心 🫶 与单手手指比心 🫰（拇指与食指交叉贴近，中/无名/小指收拢）
+  const twoHandHeart = detectTwoHandHeart(allHands);
+  const fingerHeart = (d(4, 8) / palm < 0.48 || d(4, 6) / palm < 0.42) &&
+    !middleExt && !ringExt && !pinkyExt &&
+    lm[8].y < lm[0].y - palm * 0.35;
+  const heart = twoHandHeart || fingerHeart;
+
   // ☝🏻 比 1：仅食指伸直，中/无名/小指明确收拢（拇指自然收拢，不作要求）
   const oneFinger = indexExt && !middleExt && !ringExt && !pinkyExt;
 
@@ -2590,6 +2820,7 @@ function analyzeHand(lm) {
     d(4, 0) / palm > 1.05;
   const thumbsUp = noFingers && thumbUp;
 
+  gesture.heart = heart;
   gesture.peace = peace;
   gesture.thumbsUp = thumbsUp;
   gesture.oneFinger = oneFinger;
@@ -2597,9 +2828,8 @@ function analyzeHand(lm) {
   gesture.openness = damp(gesture.openness, opennessRaw, 9, 1 / 30);
   gesture.pinch = damp(gesture.pinch, pinchRaw, 9, 1 / 30);
 
-  // 照片星环阶段锁定最大分散；花束变形期间不插手，让形态干净地过渡
-  // 修复：捏合时主动把粒子聚拢回蛋糕（以前 pinch>=0.6 时直接跳过更新，导致从张掌切到捏合后卡死在散开态）
-  const shapeStages = ritual.stage === 'lit' || ritual.stage === 'bouquet' || ritual.stage === 'posed';
+  // 21 / 花束 / 照片星环阶段锁定形态，不插手扩散；其余阶段捏合时主动聚拢成蛋糕
+  const shapeStages = ritual.stage === 'lit' || ritual.stage === 'age21' || ritual.stage === 'bouquet' || ritual.stage === 'posed';
   if (!shapeStages) {
     const openSpread = clamp01((gesture.openness - 0.32) / 0.56);
     if (gesture.pinch >= 0.52) {
@@ -2613,10 +2843,16 @@ function analyzeHand(lm) {
   const cx = (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5;
   const cy = (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5;
   const mx = 1 - cx;
-  state.handSpinTarget = (mx - 0.5) * Math.PI * 1.4;
-  state.viewPitchTarget = clamp(0.18 + (cy - 0.45) * 1.1, -0.25, 1.05);
+  // 21 岁数字阶段限制手势旋转幅度在正面附近，防止数字翻成镜像反字
+  if (ritual.stage === 'age21') {
+    state.handSpinTarget = (mx - 0.5) * 0.55;
+    state.viewPitchTarget = clamp(0.06 + (cy - 0.45) * 0.45, -0.18, 0.45);
+  } else {
+    state.handSpinTarget = (mx - 0.5) * Math.PI * 1.4;
+    state.viewPitchTarget = clamp(0.18 + (cy - 0.45) * 1.1, -0.25, 1.05);
+  }
 
-  if (ritual.stage !== 'posed' && ritual.stage !== 'bouquet') {
+  if (ritual.stage !== 'posed' && ritual.stage !== 'bouquet' && ritual.stage !== 'age21') {
     state.distTarget = clamp(6.4 - gesture.pinch * 2.0, 3.6, 9.6);
   }
   state.flameTarget = 1.0 + gesture.pinch * 0.85;
@@ -2631,18 +2867,22 @@ function analyzeHand(lm) {
     let label;
     if (ritual.stage === 'unlit' && gesture.pinch > 0.58) {
       label = `检测到：捏合聚拢 · 保持 ${pct(ritual.holdPinch / 0.8)}% 点燃蜡烛`;
-    } else if (ritual.stage === 'lit' && oneFinger) {
-      label = `检测到：比 1 ☝🏻 · 保持 ${pct(ritual.holdFinger / FINGER_HOLD)}% 变花束`;
-    } else if (ritual.stage === 'bouquet' && peace) {
-      label = `检测到：比耶 ✌🏻 · 保持 ${pct(ritual.holdPeace / PEACE_HOLD)}% 展开照片`;
+    } else if (ritual.stage === 'lit' && heart) {
+      label = `检测到：比心 🫶 · 保持 ${pct(ritual.holdHeart / HEART_HOLD)}% 点亮 21 岁`;
+    } else if (ritual.stage === 'age21' && peace) {
+      label = `检测到：比耶 ✌🏻 · 保持 ${pct(ritual.holdPeace / PEACE_HOLD)}% 变出花束`;
+    } else if (ritual.stage === 'bouquet' && oneFinger) {
+      label = `检测到：比 1 ☝🏻 · 保持 ${pct(ritual.holdFinger / FINGER_HOLD)}% 展开照片`;
     } else if (ritual.stage === 'posed' && thumbsUp) {
       label = `检测到：点赞 👍🏻 · 保持 ${pct(ritual.holdThumb / THUMB_HOLD)}% 回蛋糕`;
     } else if (ritual.stage === 'posed') {
       label = '照片环绕中 · 比个赞 👍🏻 回到蛋糕';
     } else if (ritual.stage === 'bouquet') {
-      label = '花束已成型 🌷 · 比个耶 ✌🏻 散成星空';
+      label = '花束已成型 🌷 · 比个 1 ☝🏻 散成星空展照片';
+    } else if (ritual.stage === 'age21') {
+      label = '21 岁生日快乐 👑 · 比个耶 ✌🏻 变出花束';
     } else if (ritual.stage === 'lit') {
-      label = '比个 1 ☝🏻 变出花束';
+      label = '比个心 🫶 / 🫰 点亮专属 21 岁';
     } else if (ritual.stage === 'gathered') {
       label = '闭上眼睛，默念你的心愿 · 点下方按钮许愿';
     } else if (gesture.pinch > 0.58) {
@@ -2665,7 +2905,7 @@ function analyzeHand(lm) {
 function updateRitualGestures(dt) {
   if (ritual.leaving) return;
 
-  // ① 捏合保持 0.8 秒 → 聚拢并点燃（温和衰减容忍单帧抖动，不再一帧清零）
+  // ① 捏合保持 0.8 秒 → 聚拢并点燃
   if (ritual.stage === 'unlit') {
     ritual.holdPinch = gesture.pinch > 0.58
       ? ritual.holdPinch + dt
@@ -2676,29 +2916,40 @@ function updateRitualGestures(dt) {
     }
   }
 
-  // ② 比 1（只伸食指）保持 0.7 秒 → 变成花束
+  // ② 比心（双手 🫶 或单手 🫰）保持 0.7 秒 → 粒子变成发光数字 21
   if (ritual.stage === 'lit') {
-    ritual.holdFinger = gesture.oneFinger
-      ? ritual.holdFinger + dt
-      : Math.max(0, ritual.holdFinger - dt * 1.6);
-    if (ritual.holdFinger >= FINGER_HOLD) {
-      ritual.holdFinger = 0;
-      bouquetMorph('比 1 手势');
+    ritual.holdHeart = gesture.heart
+      ? ritual.holdHeart + dt
+      : Math.max(0, ritual.holdHeart - dt * 1.6);
+    if (ritual.holdHeart >= HEART_HOLD) {
+      ritual.holdHeart = 0;
+      age21Morph('比心手势');
     }
   }
 
-  // ③ 比耶保持 0.7 秒 → 花束散成星空 + 照片
-  if (ritual.stage === 'bouquet') {
+  // ③ 比耶 ✌🏻 保持 0.7 秒 → 变成花束
+  if (ritual.stage === 'age21') {
     ritual.holdPeace = gesture.peace
       ? ritual.holdPeace + dt
       : Math.max(0, ritual.holdPeace - dt * 1.6);
     if (ritual.holdPeace >= PEACE_HOLD) {
       ritual.holdPeace = 0;
-      posePhotos('比耶手势');
+      bouquetMorph('比耶手势');
     }
   }
 
-  // ④ 点赞保持 0.7 秒 → 聚拢回蛋糕
+  // ④ 比 1 ☝🏻 保持 0.7 秒 → 花束散成星空 + 展开照片
+  if (ritual.stage === 'bouquet') {
+    ritual.holdFinger = gesture.oneFinger
+      ? ritual.holdFinger + dt
+      : Math.max(0, ritual.holdFinger - dt * 1.6);
+    if (ritual.holdFinger >= FINGER_HOLD) {
+      ritual.holdFinger = 0;
+      posePhotos('比 1 手势');
+    }
+  }
+
+  // ⑤ 点赞 👍🏻 保持 0.7 秒 → 聚拢回蛋糕
   if (ritual.stage === 'posed') {
     ritual.holdThumb = gesture.thumbsUp
       ? ritual.holdThumb + dt
@@ -2709,7 +2960,7 @@ function updateRitualGestures(dt) {
     }
   }
 
-  // ⑤ 许愿改为纯点击交互，这里不再做手势识别
+  // ⑥ 许愿为纯点击交互，这里不做手势识别
 }
 
 function drawOverlay(results) {
@@ -2925,20 +3176,21 @@ function detectBlow() {
 }
 
 /* ============================================================================
-   13. 仪式状态机（点燃 → 比耶 → 点赞 → 吹灭）
+   13. 仪式状态机（7 步：点燃 → 比心 21 → 比耶花束 → 比 1 照片 → 点赞 → 许愿 → 吹灭）
    ========================================================================== */
-const STEPS = ['点燃', '花束', '比耶', '点赞', '许愿', '吹灭'];
+const STEPS = ['点燃', '21岁', '花束', '照片', '点赞', '许愿', '吹灭'];
 
 function stageIndex(s) {
   switch (s) {
     case 'unlit': return 0;
     case 'lit': return 1;
-    case 'bouquet': return 2;
-    case 'posed': return 3;
-    case 'gathered': return 4;
-    case 'wishing': return 4;
-    case 'ready': return 5;
-    default: return 6;          // blown：全部点亮
+    case 'age21': return 2;
+    case 'bouquet': return 3;
+    case 'posed': return 4;
+    case 'gathered': return 5;
+    case 'wishing': return 5;
+    case 'ready': return 6;
+    default: return 7;          // blown：全部点亮
   }
 }
 
@@ -2950,42 +3202,71 @@ function igniteCandle(source) {
   ritual.igniteTarget = 1;
   ritual.smoke = 0;
   ritual.holdPinch = 0;
-  ritual.holdFinger = 0;
-  // 确保点燃蜡烛时粒子一定完整聚拢成蛋糕（避免之前张掌扩散后切进 lit 阶段卡在散开态）
+  ritual.holdHeart = 0;
+  // 确保点燃蜡烛时粒子一定完整聚拢成蛋糕
   state.spreadTarget = 0;
+  state.age21Target = 0;
   state.bouquetTarget = 0;
   SoundEngine.sfxIgnite();
-  setStatus(`蜡烛已点燃（${source}）· 比个 1 ☝🏻 变出花束`, true);
+  setStatus(`蜡烛已点燃（${source}）· 比个心 🫶 / 🫰 点亮 21 岁`, true);
   syncRitualUI();
 }
 
-/** ② 比 1：三层蛋糕 → 3D 发光粒子花束 */
-function bouquetMorph(source) {
+/** ② 比心：蛋糕粒子 → 发光 3D 数字「21」（21 岁生日专属） */
+function age21Morph(source) {
   if (ritual.stage !== 'lit' || ritual.leaving) return;
+  ritual.stage = 'age21';
+  ritual.t = 0;
+  ritual.holdHeart = 0;
+  ritual.holdPeace = 0;
+
+  state.age21Target = 1;
+  state.bouquetTarget = 0;
+  state.spreadTarget = 0;
+  ritual.igniteTarget = 0;        // 烛火柔和融入 21 造型
+
+  // 回正镜头正面朝向数字 21，避免看到反字
+  state.viewYawTarget = 0;
+  state.viewPitchTarget = 0.06;
+  state.distTarget = 5.4;
+  state.handSpinTarget = 0;
+  state.autoSpin = 0;
+  state.autoSpeed = 0;
+
+  SoundEngine.sfxAge21();
+  setStatus(`21 岁生日快乐 👑（${source}）· 比个耶 ✌🏻 变出花束`, true);
+  syncRitualUI();
+}
+
+/** ③ 比耶 ✌🏻：数字 21 → 3D 发光粒子花束 */
+function bouquetMorph(source) {
+  if (ritual.stage !== 'age21' || ritual.leaving) return;
   ritual.stage = 'bouquet';
   ritual.t = 0;
+  ritual.holdPeace = 0;
   ritual.holdFinger = 0;
 
-  state.bouquetTarget = 1;        // 形态插值：主循环 damp + 着色器 mix
+  state.age21Target = 0;
+  state.bouquetTarget = 1;        // 形态插值：从 21 直接平滑变形为花束
   state.spreadTarget = 0;
-  ritual.igniteTarget = 0;        // 烛火柔和淡出
+  ritual.igniteTarget = 0;
 
   // 视角自动微调到最适合欣赏花束的角度
-  state.distTarget = 5.6;         // 略微拉近，让紧凑饱满的花束成为画面中心
+  state.distTarget = 5.6;
   state.viewPitchTarget = 0.14;
   state.autoSpeed = 0.7;
 
   SoundEngine.sfxBouquet();
-  setStatus(`花束成型 🌷（${source}）· 比个耶 ✌🏻 让它散成星空`, true);
+  setStatus(`花束成型 🌷（${source}）· 比个 1 ☝🏻 让它散成星空`, true);
   syncRitualUI();
 }
 
-/** ③ 比耶：从花束散开成星空 + 照片星环 */
+/** ④ 比 1 ☝🏻：从花束散开成星空 + 照片星环 */
 function posePhotos(source) {
   if (ritual.stage !== 'bouquet' || ritual.leaving) return;
   ritual.stage = 'posed';
   ritual.t = 0;
-  ritual.holdPeace = 0;
+  ritual.holdFinger = 0;
   ritual.holdThumb = 0;
   ritual.photoOut = 0;
 
@@ -3003,11 +3284,11 @@ function posePhotos(source) {
   photos.forEach((c, i) => { c.appearAt = i * 0.12; });
 
   SoundEngine.sfxPhotos();
-  setStatus(`比耶成功 ✌🏻 回忆星环展开 · 比个赞 👍🏻 回到蛋糕`, true);
+  setStatus(`比 1 成功 ☝🏻 回忆星环展开 · 比个赞 👍🏻 回到蛋糕`, true);
   syncRitualUI();
 }
 
-/** ④ 点赞：照片收起、粒子聚拢回三层蛋糕，烛火重新点亮 */
+/** ⑤ 点赞 👍🏻：照片收起、粒子聚拢回三层蛋糕，烛火重新点亮 */
 function gatherBack(source) {
   if (ritual.stage !== 'posed' || ritual.leaving) return;
   ritual.stage = 'gathered';
@@ -3015,6 +3296,7 @@ function gatherBack(source) {
   ritual.holdThumb = 0;
 
   state.spreadTarget = 0;
+  state.age21Target = 0;
   state.bouquetTarget = 0;        // 花束 → 蛋糕
   ritual.igniteTarget = 1;        // 烛火重亮
   ritual.wishTarget = 0;
@@ -3147,22 +3429,27 @@ function syncRitualUI() {
         <span class="ritual-tip">点蜡烛火焰 / 捏合手势保持 0.8 秒</span>`;
       break;
     case 'lit':
-      html = `<span class="ritual-label">② 比 1 ☝🏻 变出花束</span>
-        <button class="btn primary" data-act="bouquet">比 1 / 变成花束</button>
-        <span class="ritual-tip">只伸食指，中指·无名指·小指收拢，保持 0.7 秒</span>`;
+      html = `<span class="ritual-label">② 比心 🫶 点亮 21 岁</span>
+        <button class="btn primary" data-act="age21">比心 / 变出 21</button>
+        <span class="ritual-tip">双手比心 🫶 或单手比心 🫰，保持 0.7 秒</span>`;
       break;
-    case 'bouquet':
-      html = `<span class="ritual-label">③ 比耶 ✌🏻 让花束散成星空</span>
-        <button class="btn primary" data-act="peace">比耶 / 展开照片</button>
+    case 'age21':
+      html = `<span class="ritual-label">③ 比耶 ✌🏻 变出花束</span>
+        <button class="btn primary" data-act="bouquet">比耶 / 变成花束</button>
         <span class="ritual-tip">食指+中指伸直，其余收拢，保持 0.7 秒</span>`;
       break;
+    case 'bouquet':
+      html = `<span class="ritual-label">④ 比 1 ☝🏻 让花束散成星空</span>
+        <button class="btn primary" data-act="peace">比 1 / 展开照片</button>
+        <span class="ritual-tip">只伸食指，中指·无名指·小指收拢，保持 0.7 秒</span>`;
+      break;
     case 'posed':
-      html = `<span class="ritual-label">④ 比个赞 👍🏻 回到蛋糕</span>
+      html = `<span class="ritual-label">⑤ 比个赞 👍🏻 回到蛋糕</span>
         <button class="btn primary" data-act="gather">回到蛋糕形状</button>
         <span class="ritual-tip">拇指向上、四指收拢，保持 0.7 秒</span>`;
       break;
     case 'gathered':
-      html = `<span class="ritual-label">⑤ 闭上眼睛，默念你的心愿</span>
+      html = `<span class="ritual-label">⑥ 闭上眼睛，默念你的心愿</span>
         <button class="btn primary" data-act="wish">愿你愿望成真！</button>
         <span class="ritual-tip">许下心愿后进入最后一步：吹灭蜡烛</span>`;
       break;
@@ -3171,7 +3458,7 @@ function syncRitualUI() {
         <span class="ritual-tip">愿望会被星光带走</span>`;
       break;
     case 'ready':
-      html = `<span class="ritual-label">⑥ 吹灭蜡烛</span>
+      html = `<span class="ritual-label">⑦ 吹灭蜡烛</span>
         <button class="btn primary" data-act="blow">吹灭蜡烛</button>
         ${micOn
           ? `<span class="mic-meter" title="麦克风实时电平"><i id="mic-fill"></i></span>
@@ -3182,7 +3469,7 @@ function syncRitualUI() {
         <span class="ritual-tip">${micOn ? '对着麦克风吹气约 0.6 秒' : '或点上方按钮吹灭'}</span>`;
       break;
     case 'blown':
-      html = `<span class="ritual-label">⑥ 蜡烛已熄灭 · 愿望已寄出</span>
+      html = `<span class="ritual-label">⑦ 蜡烛已熄灭 · 愿望已寄出</span>
         <span class="ritual-tip">正在为你开启专属信件…</span>`;
       break;
   }
@@ -3199,6 +3486,7 @@ ritualEl.addEventListener('click', e => {
   if (!btn) return;
   switch (btn.dataset.act) {
     case 'ignite':  igniteCandle('按钮'); break;
+    case 'age21':   age21Morph('按钮'); break;
     case 'bouquet': bouquetMorph('按钮'); break;
     case 'peace':   posePhotos('按钮'); break;
     case 'gather':  gatherBack('按钮'); break;
@@ -3255,6 +3543,7 @@ function animate() {
 
   /* ---- 状态插值 ---- */
   state.spread = damp(state.spread, state.spreadTarget, 2.2, dt);
+  state.age21 = damp(state.age21, state.age21Target, 2.0, dt);
   state.bouquet = damp(state.bouquet, state.bouquetTarget, 1.8, dt);
   state.viewYaw = damp(state.viewYaw, state.viewYawTarget, 6.0, dt);
   state.viewPitch = damp(state.viewPitch, state.viewPitchTarget, 5.0, dt);
@@ -3447,14 +3736,24 @@ function animate() {
     photoTipEl.style.top = pointerY - 14 + 'px';
   }
 
-  /* ---- 蛋糕自转 ---- */
-  if (!gesture.active && !dragging) state.autoSpin += dt * 0.15 * state.autoSpeed;
-  cakeGroup.rotation.y = damp(cakeGroup.rotation.y, state.handSpin + state.autoSpin, 2.6, dt);
+  /* ---- 蛋糕 / 21 自转 ---- */
+  if (ritual.stage === 'age21') {
+    // 数字 21 正面轻柔左右微晃（±12°），绝不 360° 转到背面成镜像反字
+    const sway = (!gesture.active && !dragging) ? Math.sin(t * 0.85) * 0.21 : 0;
+    const targetRot = state.handSpin + sway;
+    // 最短角度路径平滑回正到正面
+    const diff = ((targetRot - cakeGroup.rotation.y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    cakeGroup.rotation.y += diff * (1 - Math.exp(-3.4 * dt));
+  } else {
+    if (!gesture.active && !dragging) state.autoSpin += dt * 0.15 * state.autoSpeed;
+    cakeGroup.rotation.y = damp(cakeGroup.rotation.y, state.handSpin + state.autoSpin, 2.6, dt);
+  }
   cakeGroup.position.y = Math.sin(t * 0.9) * 0.018;
 
   /* ---- uniforms ---- */
   cakeMat.uniforms.uTime.value = t;
   cakeMat.uniforms.uSpread.value = state.spread;
+  cakeMat.uniforms.uAge21.value = state.age21;
   cakeMat.uniforms.uBouquet.value = state.bouquet;
   cakeMat.uniforms.uFlame.value = state.flame;
   cakeMat.uniforms.uIgnite.value = ritual.ignite;
@@ -3550,9 +3849,9 @@ window.addEventListener('pointerdown', () => {
 window.__cakeDebug = {
   ritual, state, gesture, renderer, camera, analyzeHand, onHandResults,
   SITE_BRAND, CARD_URL, MEMORY_PHOTOS, photoGroup, photos, SoundEngine,
-  enterExperience, igniteCandle, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
+  enterExperience, igniteCandle, age21Morph, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
   enableMic, detectBlow, classifyBlow, MIC,
-  bouquetTargets, wishRings,
+  age21Targets, bouquetTargets, wishRings,
   focusCard: i => { focusedCard = (i === null || i === undefined) ? null : photos[i]; return focusedCard ? focusedCard.index : null; },
   focused: () => focusedCard ? focusedCard.index : null,
   micOn: () => micOn,
