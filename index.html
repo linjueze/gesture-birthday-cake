@@ -775,7 +775,7 @@ const TRANSITION = {
   navDelay: 250
 };
 
-const HEART_HOLD = 0.7;    // 🫶 / 🫰 比心确认时长（秒）
+const HEART_HOLD = 0.6;    // 🫰 单手比心确认时长（秒）
 const PEACE_HOLD = 0.7;    // ✌🏻 比耶确认时长（秒）
 const FINGER_HOLD = 0.7;   // ☝🏻 比 1 确认时长（秒）
 const THUMB_HOLD = 0.7;    // 👍🏻 点赞确认时长（秒）
@@ -2779,19 +2779,19 @@ function analyzeHand(lm) {
   const opennessRaw = clamp01((ext + (thumbExt ? 1 : 0)) / 5);
   const pinchRaw = clamp01((0.66 - d(4, 8) / palm) / 0.42);
 
-  // 🫰 单手比心（严格区分握拳与放松手）：
-  // 1) 中指/无名指/小指收拢；
-  // 2) 食指与拇指都向上伸起（远离手腕、高于指根，且食指尖明显高于收拢的中指尖，彻底排除握拳）；
-  // 3) 拇指尖(4)与食指尖(8)/远端关节(7)紧密贴近交叉（不再用易误触握拳的关节 6）
-  const threeCurled = !middleExt && !ringExt && !pinkyExt;
-  const heartRaised = d(8, 0) / palm > 1.15 &&
-    d(4, 0) / palm > 1.08 &&
-    lm[8].y < lm[5].y - palm * 0.22 &&
-    lm[4].y < lm[5].y - palm * 0.16 &&
-    lm[8].y < lm[12].y - palm * 0.14;
-  const heartCross = Math.min(d(4, 8), d(4, 7)) / palm < 0.36 &&
-    Math.abs(lm[4].y - lm[8].y) < palm * 0.32;
-  const heart = threeCurled && heartRaised && heartCross;
+  // 🫰 单手比心（对真手势宽松好触发，同时严格排除握拳与张掌）：
+  // 1) 中指、无名指收拢（小指轻微翘起也容忍，避免真手自然动作被误拒）；
+  // 2) 拇指尖(4)与食指尖(8)/远端关节(7)贴近交叉；
+  // 3) 拇指/食指明显举起（高于指根 5 且高于收拢的中指尖 12，且食指尖没有像握拳那样深缩进掌心）
+  const heartCurled = !middleExt && !ringExt && !(pinkyExt && indexExt);
+  const topHeartY = Math.min(lm[4].y, lm[8].y);
+  const heartRaised = Math.max(d(4, 0), d(8, 0)) / palm > 1.04 &&
+    d(8, 0) > d(6, 0) * 0.88 &&
+    topHeartY < lm[5].y - palm * 0.05 &&
+    topHeartY < lm[12].y - palm * 0.05;
+  const heartCross = Math.min(d(4, 8), d(4, 7), d(3, 8)) / palm < 0.52 &&
+    d(4, 8) / palm < 0.64;
+  const heart = heartCurled && heartRaised && heartCross;
 
   // ☝🏻 比 1：仅食指伸直，中/无名/小指明确收拢（拇指自然收拢，不作要求）
   const oneFinger = indexExt && !middleExt && !ringExt && !pinkyExt;
@@ -2905,18 +2905,18 @@ function updateRitualGestures(dt) {
     }
   }
 
-  // ② 单手比心 🫰 保持 0.7 秒 → 粒子变成发光数字 21
-  // 防连触保护：刚捏合点火完需先松开手指，且至少停留 0.6 秒欣赏烛火后再响应比心
+  // ② 单手比心 🫰 保持 0.6 秒 → 粒子变成发光数字 21
+  // 防连触保护：刚捏合点火完需先松开一次手（或 1.4 秒后自动解锁），避免连跳也不卡死
   if (ritual.stage === 'lit') {
     if (ritual.waitHeartRelease) {
       ritual.holdHeart = 0;
-      if (!gesture.heart && gesture.pinch < 0.45) {
+      if ((!gesture.heart && gesture.pinch < 0.48) || ritual.t >= 1.4) {
         ritual.waitHeartRelease = false;
       }
-    } else if (ritual.t >= 0.6) {
+    } else if (ritual.t >= 0.5) {
       ritual.holdHeart = gesture.heart
         ? ritual.holdHeart + dt
-        : Math.max(0, ritual.holdHeart - dt * 1.6);
+        : Math.max(0, ritual.holdHeart - dt * 1.4);
       if (ritual.holdHeart >= HEART_HOLD) {
         ritual.holdHeart = 0;
         age21Morph('单手比心');
@@ -3173,9 +3173,10 @@ function detectBlow() {
 }
 
 /* ============================================================================
-   13. 仪式状态机（7 步：点燃 → 比心 21 → 比耶花束 → 比 1 照片 → 点赞 → 许愿 → 吹灭）
+   13. 仪式状态机（7 步：点燃 → 比心 → 比耶 → 比1 → 点赞 → 许愿 → 吹灭）
+   顶部步骤条与底部操作栏严格一一同步（均为当前要做的动作）
    ========================================================================== */
-const STEPS = ['点燃', '21岁', '花束', '照片', '点赞', '许愿', '吹灭'];
+const STEPS = ['点燃', '比心', '比耶', '比1', '点赞', '许愿', '吹灭'];
 
 function stageIndex(s) {
   switch (s) {
@@ -3435,7 +3436,7 @@ function syncRitualUI() {
     case 'lit':
       html = `<span class="ritual-label">② 单手比心 🫰 点亮 21 岁</span>
         <button class="btn primary" data-act="age21">比心 / 变出 21</button>
-        <span class="ritual-tip">拇指与食指指尖竖起交叉贴近，其余三指收拢，保持 0.7 秒</span>`;
+        <span class="ritual-tip">拇指与食指指尖贴近交叉举起，其余手指收拢，保持 0.6 秒</span>`;
       break;
     case 'age21':
       html = `<span class="ritual-label">③ 比耶 ✌🏻 变出花束</span>
