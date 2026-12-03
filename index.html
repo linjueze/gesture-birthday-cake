@@ -1018,33 +1018,31 @@ function buildBouquetTargets(count) {
   const siz = new Float32Array(count);
   let w = 0;
 
-  /* ---------------- 配色 ---------------- */
-  const C_DEEP = HEX(0xff3b6f);     // 花心：深绯红
-  const C_ROSE = HEX(0xff8fb1);     // 中层：玫瑰粉
-  const C_EDGE = HEX(0xfff0d9);     // 花瓣边缘：亮奶白 / 香槟金
-  const C_CHAMP = HEX(0xffe6c7);
-  const C_STAR = HEX(0xfff7e8);     // 满天星
-  const C_LEAF_A = HEX(0x52b788);   // 衬叶
-  const C_LEAF_B = HEX(0x74c69d);
-  const C_PAPER_A = HEX(0xf3cfa4);  // 包装纸
-  const C_PAPER_B = HEX(0xd9a46f);
-  const C_RIB_A = HEX(0xffcf70);    // 丝带亮金
-  const C_RIB_B = HEX(0xffb45a);
-  const C_STEM = HEX(0x4a8d6b);
+  /* ---------------- 配色（深绯红花心 → 丝绒玫瑰粉 → 奶白香槟卷边） ---------------- */
+  const C_CORE    = HEX(0xc9184a);  // 花心深绯红（制造明暗立体纵深）
+  const C_MID     = HEX(0xff4d7d);  // 中层丝绒玫瑰
+  const C_PETAL   = HEX(0xff9bb8);  // 外瓣柔粉
+  const C_RIM     = HEX(0xfff0e6);  // 花瓣卷边高光（丝绸轮廓感）
+  const C_GOLD    = HEX(0xffd28a);  // 香槟暖金
+  const C_STAR    = HEX(0xfff8ec);  // 满天星小花簇
+  const C_LEAF_D  = HEX(0x2d7a59);  // 叶面深翡翠
+  const C_LEAF_L  = HEX(0x74d3a2);  // 叶缘 / 叶脉高光
+  const C_PAPER_D = HEX(0xc68e58);  // 包装纸暗折
+  const C_PAPER_L = HEX(0xf5d6b0);  // 包装纸亮面
+  const C_PAPER_E = HEX(0xfff0d6);  // 包装纸折边高光
+  const C_RIB_A   = HEX(0xffd67a);  // 丝带亮金
+  const C_RIB_B   = HEX(0xf29f4b);  // 丝带暖金阴影
+  const C_STEM    = HEX(0x3f8260);  // 花茎
 
-  /* ---------------- 布局参数（整体 y ∈ [0.05, 2.35]，中心 ≈ 1.20） ---------------- */
-  const STEM_TOP_Y = 0.58;          // 花茎上端（收腰内）
-  const STEM_BOT_Y = 0.05;          // 花茎下端
-  const BOW_Y = 0.56;               // 收腰丝带 / 蝴蝶结
-  const PAPER_BOT_Y = 0.52;         // 包装纸收腰
-  const PAPER_BOT_R = 0.15;
-  const PAPER_TOP_R = 0.92;         // 包装纸开口半径
-  const PAPER_TOP_MID = 1.68;       // 开口高度基准
-  const PAPER_TOP_TILT = 0.20;      // 前低（1.48）后高（1.88）的斜杯口
-  const DOME_C = { x: 0, y: 1.98, z: 0.05 };   // 主玫瑰中心
-  const BRIGHT = 0.74;
-  const TILT = 0.22;                // 整体前倾
-  const PIVOT_Y = 1.25;             // 倾斜支点
+  /* ---------------- 整体布局（修长优雅的韩式花束比例，y ∈ [0.04, 2.34]） ---------------- */
+  const STEM_TOP_Y = 0.50;
+  const STEM_BOT_Y = 0.04;
+  const BOW_Y = 0.48;
+  const PAPER_BOT_Y = 0.44;
+  const PAPER_BOT_R = 0.14;
+  const BRIGHT = 0.78;
+  const TILT = 0.25;                // 适度前倾：既清晰看见 7 朵玫瑰螺旋花心，又不压扁下方锥形包装纸
+  const PIVOT_Y = 1.20;
 
   const cosT = Math.cos(TILT);
   const sinT = Math.sin(TILT);
@@ -1064,53 +1062,42 @@ function buildBouquetTargets(count) {
   };
 
   /* ============================================================
-     1. 紧簇立体玫瑰球（56%）
-        中心 1 朵 + 中圈 5 朵 + 外低圈 6 朵，外圈下半部嵌入包装纸杯口
+     1. 7 朵分明立体的雕塑感玫瑰（56%）
+        1 朵主花 + 6 朵外环花，外倾角克制在 0.22~0.28，确保 7 朵都能看到精致的螺旋花心！
      ============================================================ */
   const N_ROSE = Math.floor(count * 0.56);
 
   const roses = [
-    { x: DOME_C.x, y: DOME_C.y, z: DOME_C.z, R: 0.42, tilt: 0, dir: 0, wgt: 1.5 }
+    // 中心主玫瑰（最大最饱满）
+    { x: 0.0, y: 1.90, z: 0.02, R: 0.36, tilt: 0.05, dir: Math.PI * 0.5, wgt: 1.55 }
   ];
-  // 中圈 5 朵
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.30;
+  // 外圈 6 朵：紧凑成饱满圆顶，各自清晰独立、都能看到花心螺旋
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.52;
+    const frontBias = Math.sin(a); // >0 靠近镜头
     roses.push({
-      x: Math.cos(a) * 0.46,
-      y: 1.74 + (i % 2) * 0.08,
-      z: Math.sin(a) * 0.46,
-      R: 0.36,
-      tilt: 0.22,
+      x: Math.cos(a) * 0.56,
+      y: 1.66 - frontBias * 0.07 + (i % 2) * 0.04,
+      z: Math.sin(a) * 0.56,
+      R: 0.29,
+      tilt: 0.22 + (frontBias > 0 ? 0.07 : 0.0),
       dir: a,
       wgt: 1.0
     });
   }
-  // 外低圈 6 朵（贴住包装纸内缘）
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.85;
-    roses.push({
-      x: Math.cos(a) * 0.68,
-      y: 1.48 + (i % 2) * 0.08,
-      z: Math.sin(a) * 0.68,
-      R: 0.33,
-      tilt: 0.34,
-      dir: a,
-      wgt: 0.88
-    });
-  }
 
   const roseWSum = roses.reduce((s, r) => s + r.wgt, 0);
-
-  const LAYERS = 5;
-  const PETALS = [3, 5, 6, 7, 8];
-  const layerW = PETALS.map((p, l) => p * (0.55 + 0.45 * l));
+  // 每朵玫瑰 4 层错落螺旋花瓣（内紧卷 → 外舒展微翻）
+  const LAYERS = 4;
+  const PETALS = [3, 5, 6, 7];
+  const layerW = [1.0, 1.5, 2.0, 2.5];
   const layerWSum = layerW.reduce((a, b) => a + b, 0);
 
   for (let ri = 0; ri < roses.length; ri++) {
     const rs = roses[ri];
     const n = Math.round(N_ROSE * rs.wgt / roseWSum);
 
-    // 外倾旋转轴（垂直于径向）
+    // Rodrigues 倾斜轴（垂直于花朵外倾方向）
     const ax = -Math.sin(rs.dir);
     const az = Math.cos(rs.dir);
     const ca = Math.cos(rs.tilt);
@@ -1118,32 +1105,40 @@ function buildBouquetTargets(count) {
     const kk = 1 - ca;
 
     for (let i = 0; i < n; i++) {
-      let r = Math.random() * layerWSum;
+      let pick = Math.random() * layerWSum;
       let l = 0;
-      while (l < LAYERS - 1 && r > layerW[l]) { r -= layerW[l]; l++; }
+      while (l < LAYERS - 1 && pick > layerW[l]) { pick -= layerW[l]; l++; }
 
       const P = PETALS[l];
       const pIdx = Math.floor(Math.random() * P);
-      const u = Math.pow(Math.random(), 0.85);     // 0 花瓣根 → 1 花瓣尖
-      const v = Math.random() * 2 - 1;
+      const tt = l / (LAYERS - 1); // 0 花心 → 1 最外层
 
-      /* —— 杯状螺旋花瓣：内层近竖直、外层外翻，纵向加深 —— */
-      const rho0 = rs.R * (0.10 + 0.155 * l);
-      const pLen = rs.R * (0.52 + 0.13 * l);
-      const tiltL = 1.42 - 0.26 * l;               // 内层 81° → 外层 22°
-      const halfW = 0.62 + 0.16 * l;
-      const phi = (pIdx / P) * Math.PI * 2 + l * 0.85 + rs.dir +
-                  v * halfW * (1 - 0.30 * u);
+      // 65% 粒子聚集在花瓣上卷边缘（勾勒出极其清晰的丝绸花瓣轮廓），35% 柔和填充花杯
+      const isRim = Math.random() < 0.65;
+      const u = isRim ? rand(0.84, 1.0) : Math.pow(Math.random(), 0.72) * 0.86;
+      const v = isRim
+        ? (Math.random() * 2 - 1)
+        : (Math.random() * 2 - 1) * (0.85 + 0.15 * u);
 
-      const rho = rho0 + u * pLen * Math.cos(tiltL);
-      // 纵向：花瓣抬升 × 1.32 做杯深，两侧 v² 上翘形成杯壁
-      const ly = (u * pLen * Math.sin(tiltL)) * 1.32
-               + (1 - u) * rs.R * 0.10
-               + v * v * rs.R * (0.20 + 0.05 * l);
+      // 花瓣角度张幅：中段宽、两端收圆，形成经典玫瑰花瓣扇形
+      const arch = Math.sqrt(Math.max(0.08, 1 - v * v * 0.78));
+      const petalSpan = (Math.PI / P) * (1.28 + 0.18 * tt);
+      const phi = (pIdx / P) * Math.PI * 2 + l * 1.12 + ri * 0.7 + v * petalSpan * (0.45 + 0.55 * u);
+
+      // 螺旋半径：内层紧包花心，外层向外优雅舒展并略微卷边外翻
+      const baseR = rs.R * (0.12 + 0.22 * tt);
+      const openR = rs.R * (0.34 + 0.56 * tt);
+      const curlOut = isRim ? Math.pow(u, 3) * rs.R * (0.04 + 0.11 * tt) : 0;
+      const rho = baseR + u * openR * (0.72 + 0.28 * arch) + curlOut;
+
+      // 立体杯高：内层高立、外层呈杯状微向外翻卷
+      const cupH = rs.R * (0.56 - 0.10 * tt);
+      const curlDip = Math.max(0, u - 0.80) * rs.R * (0.16 * tt); // 外瓣尖端自然微外卷
+      const ly = Math.pow(u, 0.78) * cupH * (0.68 + 0.32 * arch) - curlDip - rs.R * 0.12;
       const lx = Math.cos(phi) * rho;
       const lz = Math.sin(phi) * rho;
 
-      /* —— Rodrigues 外倾 —— */
+      // 应用花朵外倾旋转
       const nd = ax * lx + az * lz;
       const nxp = -az * ly;
       const nyp = az * lx - ax * lz;
@@ -1152,166 +1147,232 @@ function buildBouquetTargets(count) {
       const ry = ly * ca + nyp * sa;
       const rz = lz * ca + nzp * sa + az * nd * kk;
 
-      /* —— 色阶：深绯红花心 → 玫瑰粉 → 亮奶白花瓣边缘 —— */
-      const tt = l / (LAYERS - 1);
-      const base = mixC(C_DEEP, C_ROSE, Math.min(1, tt * 1.45));
-      const edge = Math.pow(u, 1.4) * (0.20 + 0.80 * tt);
-      const c = mixC(base, C_EDGE, Math.min(0.95, edge * 0.9));
+      // 色彩层次：花心深绯红 → 中层丝绒粉 → 花瓣卷边奶白高光（强轮廓对比）
+      let c;
+      if (isRim) {
+        const rimBase = mixC(C_MID, C_PETAL, tt);
+        c = mixC(rimBase, C_RIM, 0.42 + 0.50 * tt);
+      } else {
+        const bowl = mixC(C_CORE, C_MID, Math.min(1, tt * 0.85 + u * 0.35));
+        c = mulC(bowl, 0.62 + 0.32 * u); // 花杯内部微暗，衬出卷边立体感
+      }
 
-      put(rs.x + rx, rs.y + ry, rs.z + rz, jitC(c, 0.02), 1.15);
+      put(rs.x + rx, rs.y + ry, rs.z + rz, jitC(c, 0.018), isRim ? rand(1.18, 1.42) : rand(0.88, 1.08));
     }
   }
 
   /* ============================================================
-     2. 满天星（6%）+ 衬叶（4%）：都紧贴花球，不悬空
+     2. 精致满天星小花簇（3.5%）+ 带叶脉轮廓的翡翠绿叶（5.5%）
      ============================================================ */
-  const N_STAR = Math.floor(count * 0.06);
+  // 满天星改为 12 簇精致小白花点缀在玫瑰缝隙（不再散成杂乱雪点）
+  const N_STAR = Math.floor(count * 0.035);
+  const starSpots = [];
+  for (let i = 0; i < 6; i++) {
+    const a1 = (i / 6) * Math.PI * 2 + 0.52 + Math.PI / 6;
+    starSpots.push([Math.cos(a1) * 0.42, 1.82 - Math.sin(a1) * 0.05, Math.sin(a1) * 0.42]);
+    starSpots.push([Math.cos(a1) * 0.78, 1.56 - Math.sin(a1) * 0.10, Math.sin(a1) * 0.78]);
+  }
   for (let i = 0; i < N_STAR; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const rr = 0.25 + Math.random() * 0.55;              // r ∈ [0.25, 0.80]
-    const y = 1.45 + Math.random() * 0.57;               // y ∈ [1.45, 2.02]
+    const sp = starSpots[i % starSpots.length];
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(2 * Math.random() - 1);
+    const rr = Math.pow(Math.random(), 0.5) * 0.045;
     put(
-      Math.cos(a) * rr,
-      y + (rr < 0.5 ? 0.12 : 0),                          // 内圈稍高，贴合穹顶
-      Math.sin(a) * rr,
-      mulC(C_STAR, rand(0.88, 1.0)),
-      rand(0.9, 1.2)
+      sp[0] + Math.sin(ph) * Math.cos(th) * rr,
+      sp[1] + Math.cos(ph) * rr,
+      sp[2] + Math.sin(ph) * Math.sin(th) * rr,
+      C_STAR, rand(1.0, 1.35)
     );
   }
 
-  const N_LEAF = Math.floor(count * 0.04);
-  const LEAVES = 7;
+  // 6 片清晰带叶缘和主叶脉的玫瑰衬叶（卡在 6 朵外圈玫瑰的夹角间探出）
+  const N_LEAF = Math.floor(count * 0.05);
+  const LEAVES = 6;
   for (let li = 0; li < LEAVES; li++) {
-    const a = (li / LEAVES) * Math.PI * 2 + 0.45;
-    const dx = Math.cos(a);
-    const dz = Math.sin(a);
-    // 叶根贴在外圈玫瑰与包装纸上沿的缝隙处
-    const bx = dx * 0.62;
-    const bz = dz * 0.62;
-    const by = 1.38 + (li % 2) * 0.14;                   // y ∈ [1.38, 1.52]
-    const len = 0.36;
-    const wid = 0.115;
-    const rise = 0.30;                                   // 斜向上探出
+    const a = (li / LEAVES) * Math.PI * 2 + 0.52 + Math.PI / 6;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const bx = dx * 0.56, bz = dz * 0.56;
+    const by = 1.54 - dz * 0.06;
+    const len = 0.38, wid = 0.135, rise = 0.16;
     const per = Math.floor(N_LEAF / LEAVES);
     for (let i = 0; i < per; i++) {
       const u = Math.random();
-      const halfW = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.82)), 0.85) * wid;
-      const v = rand(-halfW, halfW);
+      const halfW = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.78)), 0.78) * wid;
+      const rMode = Math.random();
+      let v, c, sz;
+      if (rMode < 0.52) {
+        v = (Math.random() < 0.5 ? -1 : 1) * halfW * rand(0.92, 1.03);
+        c = C_LEAF_L;
+        sz = 1.22;
+      } else if (rMode < 0.70) {
+        v = rand(-0.008, 0.008);
+        c = mixC(C_LEAF_L, C_GOLD, 0.25);
+        sz = 1.12;
+      } else {
+        v = rand(-halfW * 0.85, halfW * 0.85);
+        c = mulC(C_LEAF_D, 0.78);
+        sz = 0.92;
+      }
+      const droop = -u * u * 0.08;
       put(
         bx + dx * u * len - dz * v,
-        by + u * rise + Math.abs(v) * 0.20,
+        by + u * rise + droop + Math.abs(v) * 0.16,
         bz + dz * u * len + dx * v,
-        mixC(C_LEAF_A, C_LEAF_B, Math.random()),
-        1.1
+        jitC(c, 0.02), sz
       );
     }
   }
 
   /* ============================================================
-     3. 包装纸（17% + 1.4% 边缘）：前低后高的斜杯口，无缝包住花球下半部
+     3. 修长饱满的香槟金韩式百褶包装纸（23%）
+        外层连贯 V 形褶皱花筒（彻底消除花下黑缝）+ 6 张交错高领背衬折纸
      ============================================================ */
-  const N_PAPER = Math.floor(count * 0.17);
-  for (let layer = 0; layer < 2; layer++) {
-    const outer = layer === 0;
-    const rTopBase = PAPER_TOP_R * (outer ? 1 : 0.86);
-    const half = Math.floor(N_PAPER / 2);
-    for (let i = 0; i < half; i++) {
-      const t = Math.pow(Math.random(), 0.9);            // 0 收腰 → 1 上沿
-      const a = Math.random() * Math.PI * 2;
+  const N_PAPER = Math.floor(count * 0.23);
+  const N_CONE = Math.floor(N_PAPER * 0.54);
+  const N_SHEETS = N_PAPER - N_CONE;
 
-      // 前低后高：sin(a) > 0 为镜头一侧
-      const yTop = PAPER_TOP_MID - PAPER_TOP_TILT * Math.sin(a)
-                 + (outer ? 0 : -0.08);                  // 内层略低
-      const y = PAPER_BOT_Y + t * (yTop - PAPER_BOT_Y)
-              + Math.sin(a * 6 + (outer ? 0 : 0.5)) * 0.035 * t * t * t;
-
-      let r = PAPER_BOT_R + (rTopBase - PAPER_BOT_R) * Math.pow(t, 1.2);
-      r *= 1 + Math.sin(a * 6 + (outer ? 0 : 0.5)) * 0.05 * t;
-
-      put(Math.cos(a) * r, y, Math.sin(a) * r,
-        mixC(C_PAPER_B, C_PAPER_A, t), outer ? 1.5 : 1.38);
-    }
-  }
-  // 上沿加密：勾出优雅的暖金轮廓线
-  const N_RIM = Math.floor(count * 0.014);
-  for (let i = 0; i < N_RIM; i++) {
+  // 3A. 连贯饱满的香槟金百褶 V 形包装筒（无缝托住玫瑰底部）
+  for (let i = 0; i < N_CONE; i++) {
+    const t = Math.pow(Math.random(), 0.84);              // 0 收腰(0.44) → 1 紧贴花底
     const a = Math.random() * Math.PI * 2;
-    const yTop = PAPER_TOP_MID - PAPER_TOP_TILT * Math.sin(a);
-    const r = PAPER_TOP_R * (1 + 0.05 * Math.sin(a * 6));
-    put(Math.cos(a) * r, yTop + Math.sin(a * 6) * 0.03, Math.sin(a) * r,
-      mixC(C_PAPER_A, C_CHAMP, 0.6), 1.7);
+    const pleat = Math.sin(a * 8);
+    // 前沿贴合前排玫瑰底部(1.54)，后沿高至 2.02 衬托花球
+    const yTop = 1.78 - 0.24 * Math.sin(a) + pleat * 0.028;
+    const y = PAPER_BOT_Y + t * (yTop - PAPER_BOT_Y);
+    const rTop = 0.86 + (Math.sin(a) < 0 ? 0.08 : 0.0);
+    const r = PAPER_BOT_R + (rTop - PAPER_BOT_R) * Math.pow(t, 1.08) + pleat * 0.032 * t;
+    const isCrease = Math.abs(pleat) > 0.86;
+    const c = isCrease
+      ? mixC(C_PAPER_L, C_GOLD, 0.45)
+      : mixC(C_PAPER_D, C_PAPER_L, 0.25 + 0.65 * t);
+    put(Math.cos(a) * r, y, Math.sin(a) * r, jitC(c, 0.015), isCrease ? 1.38 : 1.18);
+  }
+
+  // 3B. 6 张交错扇形韩式折纸领边（柔和暖香槟金轮廓，不再出现刺眼白边）
+  const SHEETS = 6;
+  const perSheet = Math.floor(N_SHEETS / SHEETS);
+  for (let si = 0; si < SHEETS; si++) {
+    const centerA = (si / SHEETS) * Math.PI * 2 - Math.PI * 0.5;
+    const isBack = Math.sin(centerA) < 0.15;
+    const sheetTopY = isBack
+      ? 2.08 - Math.sin(centerA) * 0.14                   // 后方优雅高领 y ≈ 2.08..2.22
+      : 1.56 - Math.sin(centerA) * 0.06;                  // 前方自然包托 y ≈ 1.50..1.56
+    const sheetTopR = isBack ? 0.98 : 0.90;
+    const halfAng = 0.62;
+    const radialOffset = (si % 2) * 0.045;
+
+    for (let i = 0; i < perSheet; i++) {
+      const mode = Math.random();
+      let t, s, isEdge = false;
+      if (mode < 0.34) {
+        t = rand(0.95, 1.0);
+        s = Math.random() * 2 - 1;
+        isEdge = true;
+      } else if (mode < 0.58) {
+        t = Math.pow(Math.random(), 0.72);
+        s = (Math.random() < 0.5 ? -1 : 1) * rand(0.94, 1.0);
+        isEdge = true;
+      } else {
+        t = Math.pow(Math.random(), 0.80);
+        s = Math.random() * 2 - 1;
+      }
+
+      const a = centerA + s * halfAng * (0.28 + 0.72 * t);
+      const topArch = (1 - s * s * 0.20) * (sheetTopY - PAPER_BOT_Y);
+      const y = PAPER_BOT_Y + t * topArch;
+      const r = PAPER_BOT_R + (sheetTopR + radialOffset - PAPER_BOT_R) * Math.pow(t, 1.08)
+              + (1 - s * s) * 0.025 * t;
+
+      const c = isEdge
+        ? mixC(C_GOLD, C_PAPER_E, 0.35 + 0.30 * t)
+        : mulC(mixC(C_PAPER_D, C_PAPER_L, 0.3 + 0.6 * t), 0.88);
+      put(Math.cos(a) * r, y, Math.sin(a) * r, jitC(c, 0.015), isEdge ? rand(1.32, 1.55) : rand(1.0, 1.25));
+    }
   }
 
   /* ============================================================
-     4. 收腰丝带环 + 立体蝴蝶结 + 两条飘带（7.5%）
-        BOW_Y = 0.56，双耳 |x| ∈ [0.06, 0.34]，y ∈ [0.42, 0.72]
+     4. 雕塑感丝带结 + 宽缎带蝴蝶结 + S 形双飘带（8%）
      ============================================================ */
-  const N_RIB = Math.floor(count * 0.075);
-  const bandN = Math.floor(N_RIB * 0.30);
+  const N_RIB = Math.floor(count * 0.08);
+  const bandN = Math.floor(N_RIB * 0.26);
+  const knotN = Math.floor(N_RIB * 0.12);
+  const earN  = Math.floor(N_RIB * 0.40);
+  const tailN = N_RIB - bandN - knotN - earN;
+
+  // 收腰缎带环
   for (let i = 0; i < bandN; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = 0.17 + 0.010 * Math.sin(a * 4);
-    put(Math.cos(a) * r, BOW_Y + rand(-0.035, 0.035), Math.sin(a) * r,
-      mixC(C_RIB_A, C_RIB_B, Math.random()), 1.25);
+    const h = rand(-0.042, 0.042);
+    const isBorder = Math.abs(h) > 0.028;
+    const r = 0.168 + 0.008 * Math.sin(a * 4);
+    put(Math.cos(a) * r, BOW_Y + h, Math.sin(a) * r,
+      isBorder ? C_RIB_A : C_RIB_B, isBorder ? 1.35 : 1.05);
   }
-
-  const earN = Math.floor((N_RIB - bandN) * 0.62);       // 双耳
-  const tailN = N_RIB - bandN - earN;                    // 飘带
+  // 中心立体蝴蝶结结芯
+  for (let i = 0; i < knotN; i++) {
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(2 * Math.random() - 1);
+    const r = Math.pow(Math.random(), 0.45);
+    put(Math.sin(ph) * Math.cos(th) * 0.062 * r, BOW_Y + Math.cos(ph) * 0.052 * r,
+      0.195 + Math.sin(ph) * Math.sin(th) * 0.045 * r, C_RIB_A, 1.3);
+  }
+  // 宽缎带双耳（真带宽度与饱满心形耳廓，不再是细铁丝圈）
   for (let i = 0; i < earN; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const t = Math.random() * Math.PI * 2;
-    // 椭环：|x| 0.06~0.34，y 0.42~0.72
-    const lx = 0.20 + Math.cos(t) * 0.14;
-    const ly = 0.57 + Math.sin(t) * 0.15;
-    put(side * lx, ly, 0.20 + Math.sin(t) * 0.05,
-      mixC(C_RIB_A, C_RIB_B, 0.25 + Math.random() * 0.5), 1.3);
+    const u = Math.random() * Math.PI * 2;
+    const ribbonW = rand(-0.045, 0.045);
+    const isEdge = Math.abs(ribbonW) > 0.030;
+    // 水滴状蝴蝶结耳：靠结心窄、外侧丰满
+    const lx = 0.04 + (0.5 - 0.5 * Math.cos(u)) * 0.30;
+    const ly = BOW_Y + Math.sin(u) * (0.06 + 0.11 * (0.5 - 0.5 * Math.cos(u))) + ribbonW * 0.55;
+    const lz = 0.19 + Math.sin(u * 0.5) * 0.065 + ribbonW * 0.35;
+    put(side * lx, ly, lz, isEdge ? C_RIB_A : mixC(C_RIB_B, C_RIB_A, 0.45), isEdge ? 1.38 : 1.05);
   }
+  // 两条自然 S 形下垂宽飘带
   for (let i = 0; i < tailN; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const t = Math.random();
-    // 飘带：从结心（y≈0.52）自然下垂到 y = 0.12，微微外弯
-    put(
-      side * (0.055 + Math.sin(t * 2.0) * 0.085),
-      BOW_Y - 0.04 - t * 0.40,
-      0.205 + t * 0.05,
-      mixC(C_RIB_B, C_RIB_A, Math.random() * 0.55),
-      1.15
-    );
+    const wOff = rand(-0.028, 0.028) * (0.6 + 0.6 * t);
+    const isEdge = Math.abs(wOff) > 0.018;
+    const x = side * (0.045 + t * 0.14 + Math.sin(t * Math.PI * 1.4) * 0.045) + wOff;
+    const y = BOW_Y - 0.04 - t * 0.46;
+    const z = 0.195 + Math.sin(t * Math.PI) * 0.04 + t * 0.03;
+    put(x, y, z, isEdge ? C_RIB_A : C_RIB_B, isEdge ? 1.28 : 1.0);
   }
 
   /* ============================================================
-     5. 花茎：收腰下方紧凑聚拢的一束（5%），y ∈ [0.05, 0.58]
+     5. 底部花茎（3.5%）：清晰利落的一小束
      ============================================================ */
-  const N_STEM = Math.floor(count * 0.05);
-  const STEM_N = 6;
+  const N_STEM = Math.floor(count * 0.035);
+  const STEM_N = 7;
   for (let s = 0; s < STEM_N; s++) {
-    const a = (s / STEM_N) * Math.PI * 2 + 0.3;
-    const topR = 0.11;
-    const botR = 0.06;
+    const a = (s / STEM_N) * Math.PI * 2 + 0.25;
+    const topR = s === 0 ? 0.015 : 0.095;
+    const botR = s === 0 ? 0.010 : 0.052;
     const per = Math.floor(N_STEM / STEM_N);
     for (let i = 0; i < per; i++) {
-      const t = Math.random();                            // 0 上 → 1 下
+      const t = Math.random();
       const r = topR + (botR - topR) * t;
       put(
-        Math.cos(a) * r + rand(-0.006, 0.006),
+        Math.cos(a) * r + rand(-0.005, 0.005),
         STEM_TOP_Y - t * (STEM_TOP_Y - STEM_BOT_Y),
-        Math.sin(a) * r + rand(-0.006, 0.006),
-        mixC(C_STEM, HEX(0x6aa87f), Math.random() * 0.5),
-        0.85
+        Math.sin(a) * r + rand(-0.005, 0.005),
+        mixC(C_STEM, C_LEAF_L, 0.25 + 0.35 * (1 - t)),
+        0.92
       );
     }
   }
 
   /* ============================================================
-     6. 外围极少量漂浮星光（≤4%），远一点、暗一点，不干扰轮廓
+     6. 外围极少量轻柔氛围星尘（≤1.5%，保持画面极致干净）
      ============================================================ */
   let guard = 0;
   while (w < count && guard < count * 2) {
     guard++;
     const a = Math.random() * Math.PI * 2;
-    const r = rand(1.15, 1.85);
+    const r = rand(1.30, 2.05);
     put(Math.cos(a) * r, rand(0.35, 2.35), Math.sin(a) * r,
-      mulC(C_STAR, rand(0.18, 0.42)), rand(0.7, 1.0));
+      mulC(C_STAR, rand(0.16, 0.36)), rand(0.65, 0.95));
   }
   while (w < count) put(0, 1.2, 0, C_STAR, 0.6);
 
@@ -3256,10 +3317,13 @@ function bouquetMorph(source) {
   state.spreadTarget = 0;
   ritual.igniteTarget = 0;
 
-  // 视角自动微调到最适合欣赏花束的角度
-  state.distTarget = 5.6;
-  state.viewPitchTarget = 0.14;
-  state.autoSpeed = 0.7;
+  // 视角自动微调到最适合欣赏花束与玫瑰螺旋花心的黄金角度
+  state.viewYawTarget = 0;
+  state.distTarget = 5.45;
+  state.viewPitchTarget = 0.22;
+  state.handSpinTarget = 0;
+  state.autoSpin = 0;
+  state.autoSpeed = 0.35;
 
   SoundEngine.sfxBouquet();
   setStatus(`花束成型 🌷（${source}）· 比个 1 ☝🏻 让它散成星空`, true);
@@ -3741,14 +3805,19 @@ function animate() {
     photoTipEl.style.top = pointerY - 14 + 'px';
   }
 
-  /* ---- 蛋糕 / 21 自转 ---- */
+  /* ---- 蛋糕 / 21 / 花束自转 ---- */
   if (ritual.stage === 'age21') {
     // 数字 21 正面轻柔左右微晃（±12°），绝不 360° 转到背面成镜像反字
     const sway = (!gesture.active && !dragging) ? Math.sin(t * 0.85) * 0.21 : 0;
     const targetRot = state.handSpin + sway;
-    // 最短角度路径平滑回正到正面
     const diff = ((targetRot - cakeGroup.rotation.y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     cakeGroup.rotation.y += diff * (1 - Math.exp(-3.4 * dt));
+  } else if (ritual.stage === 'bouquet') {
+    // 花束正面微摇展示（±22°），让前低后高的韩式包装纸、玫瑰花心与正面蝴蝶结始终朝向观众
+    const sway = (!gesture.active && !dragging) ? Math.sin(t * 0.62) * 0.38 : 0;
+    const targetRot = state.handSpin + sway;
+    const diff = ((targetRot - cakeGroup.rotation.y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    cakeGroup.rotation.y += diff * (1 - Math.exp(-2.8 * dt));
   } else {
     if (!gesture.active && !dragging) state.autoSpin += dt * 0.15 * state.autoSpeed;
     cakeGroup.rotation.y = damp(cakeGroup.rotation.y, state.handSpin + state.autoSpin, 2.6, dt);
