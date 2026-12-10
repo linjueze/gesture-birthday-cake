@@ -527,342 +527,58 @@
   body.celebrating .stepper{opacity:.4}
 
   /* ============================================================
-     美式路边星光信箱 + 多封火漆信封 + 无缝拆信阅读器
+     3D 路边星光信箱 HUD（主体完全由 Three.js 实时 3D 渲染）+ 无缝拆信阅读器
      ============================================================ */
-  .mailbox-scene{
-    position:fixed;inset:0;z-index:9;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    padding:26px 20px 28px;overflow-y:auto;
-    background:
-      radial-gradient(ellipse 72% 62% at 50% 42%,rgba(42,26,12,.42),rgba(5,6,11,.88) 76%),
-      rgba(6,7,12,.55);
-    backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
-    opacity:0;visibility:hidden;pointer-events:none;
-    transition:opacity .85s ease,visibility .85s ease;
+  .mb-hud{
+    position:fixed;inset:0;z-index:6;pointer-events:none;
+    display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+    padding:26px 20px 26px;
+    opacity:0;visibility:hidden;
+    transition:opacity .75s ease,visibility .75s ease;
   }
-  .mailbox-scene.show{opacity:1;visibility:visible;pointer-events:auto}
-  .mailbox-scene.opened{justify-content:flex-start;padding-top:max(26px,4vh)}
-
-  .mb-header{
-    text-align:center;margin-bottom:18px;
-    transition:transform .6s cubic-bezier(.2,.85,.25,1);
+  .mb-hud.show{opacity:1;visibility:visible}
+  .mb-hud-top{
+    text-align:center;pointer-events:none;
+    text-shadow:0 4px 24px rgba(0,0,0,.85);
   }
   .mb-kicker{
     font-size:11px;letter-spacing:.42em;text-transform:uppercase;
-    color:rgba(255,214,160,.66);margin-bottom:8px;
+    color:rgba(255,214,160,.68);margin-bottom:8px;
   }
   .mb-title{
-    margin:0;font-size:clamp(22px,4.2vw,30px);font-weight:500;letter-spacing:.08em;
+    margin:0;font-size:clamp(22px,4vw,30px);font-weight:500;letter-spacing:.08em;
     font-family:"Songti SC","STSong",Georgia,"PingFang SC",serif;
     background:linear-gradient(100deg,#fff7e8,#ffd392 52%,#ffa982);
     -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-    filter:drop-shadow(0 0 24px rgba(255,176,94,.28));
+    filter:drop-shadow(0 0 24px rgba(255,176,94,.32));
   }
   .mb-meta{
-    margin-top:10px;display:inline-flex;align-items:center;gap:10px;
-    font-size:12px;letter-spacing:.06em;color:rgba(255,232,204,.68);
+    margin-top:9px;display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+    font-size:12px;letter-spacing:.06em;color:rgba(255,234,208,.74);
   }
   .mb-count{
     padding:3px 11px;border-radius:999px;
-    background:rgba(255,207,138,.12);border:1px solid rgba(255,207,138,.28);
+    background:rgba(16,14,20,.65);border:1px solid rgba(255,207,138,.32);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
     color:#ffe4bd;font-size:11.5px;
   }
 
-  /* ---- 国外经典弧顶路边信箱（3D 透视开门 + 侧边小红旗） ---- */
-  .mb-stage{
-    position:relative;display:flex;flex-direction:column;align-items:center;
-    perspective:1100px;margin:6px 0 8px;
-    transition:transform .75s cubic-bezier(.2,.85,.25,1),margin .75s ease;
+  .mb-hud-bottom{
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+    pointer-events:auto;
   }
-  .mailbox-scene.opened .mb-stage{
-    transform:scale(.76);
-    margin:-22px 0 -18px;
+  .mb-tip{
+    font-size:11.5px;letter-spacing:.1em;color:rgba(255,226,190,.46);
+    pointer-events:none;text-align:center;
   }
-
-  .mb-halo{
-    position:absolute;top:24px;left:50%;transform:translateX(-50%);
-    width:320px;height:210px;border-radius:50%;pointer-events:none;
-    background:radial-gradient(ellipse,rgba(255,186,98,.26),rgba(255,140,70,.06) 52%,rgba(0,0,0,0) 74%);
-    filter:blur(12px);transition:opacity .6s ease,transform .6s ease;
+  .mb-bar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+    padding:9px 14px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);
+    backdrop-filter:blur(16px) saturate(150%);
+    -webkit-backdrop-filter:blur(16px) saturate(150%);
+    box-shadow:0 16px 42px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05);
   }
-  .mailbox-scene.opened .mb-halo{
-    opacity:1;transform:translateX(-50%) scale(1.25);
-    background:radial-gradient(ellipse,rgba(255,206,120,.42),rgba(255,150,80,.10) 56%,rgba(0,0,0,0) 76%);
-  }
-
-  .mb-click-zone{
-    appearance:none;border:none;background:none;padding:0;cursor:pointer;
-    position:relative;width:270px;height:236px;color:inherit;font:inherit;
-    outline:none;transition:transform .25s ease;
-  }
-  .mailbox-scene:not(.opened) .mb-click-zone:hover{transform:translateY(-4px) scale(1.02)}
-  .mailbox-scene:not(.opened) .mb-click-zone:active{transform:scale(.98)}
-
-  /* 信箱木质与黄铜底座柱 */
-  .mb-post{
-    position:absolute;left:50%;bottom:0;transform:translateX(-50%);
-    width:34px;height:82px;border-radius:0 0 8px 8px;
-    background:linear-gradient(90deg,#1c1410,#3b291e 42%,#281c14 78%,#140e0a);
-    border:1px solid rgba(255,207,138,.16);border-top:none;
-    box-shadow:0 16px 32px rgba(0,0,0,.6);
-  }
-  .mb-post::before{
-    content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);
-    width:118px;height:12px;border-radius:6px;
-    background:linear-gradient(180deg,#4c3525,#261a12);
-    border:1px solid rgba(255,207,138,.22);
-    box-shadow:0 4px 12px rgba(0,0,0,.5);
-  }
-  .mb-post::after{
-    content:"";position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);
-    width:140px;height:14px;border-radius:50%;
-    background:radial-gradient(ellipse,rgba(255,190,110,.22),rgba(0,0,0,0) 72%);
-  }
-
-  /* 信箱侧身（微 3D 纵深外壳） */
-  .mb-shell{
-    position:absolute;left:28px;top:24px;width:214px;height:132px;
-    border-radius:74px 74px 12px 12px;
-    background:linear-gradient(160deg,#303444 0%,#1d202d 44%,#13151f 100%);
-    border:1.5px solid rgba(255,207,138,.34);
-    box-shadow:
-      inset 0 10px 24px rgba(255,220,168,.12),
-      inset 0 -10px 18px rgba(0,0,0,.6),
-      14px -6px 0 -4px #171a25,
-      14px -6px 0 -2.5px rgba(255,207,138,.22),
-      0 22px 48px rgba(0,0,0,.65);
-  }
-  /* 顶脊金属高光与黄铜铭牌 */
-  .mb-shell::before{
-    content:"";position:absolute;left:22px;right:22px;top:9px;height:14px;border-radius:99px;
-    background:linear-gradient(90deg,rgba(255,232,190,0),rgba(255,232,190,.24) 50%,rgba(255,232,190,0));
-  }
-
-  /* 侧边标志性小红旗（竖起 = 有新信件；打开后放下！） */
-  .mb-flag{
-    position:absolute;right:12px;top:52px;width:18px;height:66px;
-    transform-origin:9px 56px;
-    transform:rotate(0deg);
-    transition:transform .65s cubic-bezier(.34,1.4,.5,1);
-    pointer-events:none;
-  }
-  .mailbox-scene.opened .mb-flag{transform:rotate(86deg)}
-  .mb-flag-pole{
-    position:absolute;left:7px;top:14px;width:4px;height:46px;border-radius:3px;
-    background:linear-gradient(180deg,#ffcf8a,#b97b38);
-    box-shadow:0 0 8px rgba(255,190,110,.35);
-  }
-  .mb-flag-head{
-    position:absolute;left:7px;top:2px;width:28px;height:18px;
-    border-radius:3px 7px 7px 2px;
-    background:linear-gradient(135deg,#ff5e7e,#c92a49);
-    border:1px solid rgba(255,226,190,.42);
-    box-shadow:0 0 18px rgba(255,80,115,.65);
-  }
-  .mb-flag-pivot{
-    position:absolute;left:4px;bottom:5px;width:10px;height:10px;border-radius:50%;
-    background:radial-gradient(circle at 35% 35%,#ffe5b4,#b67936);
-    border:1px solid rgba(255,255,255,.3);
-  }
-
-  /* 信箱内部空腔（开门后透出暖金灯光与探出的信封边角） */
-  .mb-cavity{
-    position:absolute;left:42px;top:36px;width:186px;height:112px;
-    border-radius:64px 64px 8px 8px;overflow:hidden;
-    background:radial-gradient(ellipse at 50% 82%,#ffd594 0%,#b86c2c 36%,#24150d 76%,#0d090a 100%);
-    box-shadow:inset 0 8px 26px rgba(0,0,0,.78);
-    opacity:0;transition:opacity .45s ease;
-  }
-  .mailbox-scene.opened .mb-cavity{opacity:1}
-  /* 门内微微探头的信封栈 */
-  .mb-peek{
-    position:absolute;left:50%;bottom:12px;width:122px;height:66px;
-    transform:translateX(-50%) translateY(26px);
-    transition:transform .7s cubic-bezier(.2,.9,.25,1) .15s;
-  }
-  .mailbox-scene.opened .mb-peek{transform:translateX(-50%) translateY(4px)}
-  .mb-peek i{
-    position:absolute;inset:0;border-radius:7px;
-    background:linear-gradient(160deg,#fff6e6,#e9d3b0);
-    border:1px solid rgba(255,207,138,.55);
-    box-shadow:0 4px 12px rgba(0,0,0,.35);
-  }
-  .mb-peek i:nth-child(1){transform:rotate(-6deg) translate(-8px,-6px);opacity:.78}
-  .mb-peek i:nth-child(2){transform:rotate(5deg) translate(8px,-3px);opacity:.88}
-  .mb-peek i:nth-child(3){
-    transform:rotate(0deg);
-    background:linear-gradient(160deg,#fffaf0,#f1dec0);
-  }
-  .mb-peek i:nth-child(3)::after{
-    content:"✦";position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
-    width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
-    font-size:10px;color:#fff3dc;font-style:normal;
-    background:radial-gradient(circle at 35% 35%,#e8556d,#a41d36);
-    box-shadow:0 2px 6px rgba(0,0,0,.35);
-  }
-
-  /* 前置弧顶信箱门（3D 向下翻转打开） */
-  .mb-door{
-    position:absolute;left:36px;top:30px;width:198px;height:122px;
-    border-radius:68px 68px 10px 10px;
-    background:linear-gradient(165deg,#353a4e 0%,#222636 48%,#161924 100%);
-    border:1.5px solid rgba(255,207,138,.44);
-    box-shadow:
-      inset 0 2px 0 rgba(255,240,210,.22),
-      inset 0 -8px 18px rgba(0,0,0,.48),
-      0 8px 20px rgba(0,0,0,.45);
-    transform-origin:50% 100%;
-    transform:rotateX(0deg);
-    transition:transform .82s cubic-bezier(.22,.88,.32,1);
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  }
-  .mailbox-scene.opened .mb-door{
-    transform:rotateX(-108deg);
-  }
-  /* 门顶黄铜拉手 */
-  .mb-handle{
-    width:36px;height:8px;border-radius:99px;margin-top:-12px;margin-bottom:6px;
-    background:linear-gradient(180deg,#ffe4b5,#c98c42);
-    box-shadow:0 2px 8px rgba(0,0,0,.55),0 0 12px rgba(255,196,110,.35);
-  }
-  .mb-plate{
-    padding:4px 12px;border-radius:6px;
-    background:linear-gradient(135deg,rgba(255,214,150,.18),rgba(255,180,95,.07));
-    border:1px solid rgba(255,207,138,.36);
-    font-family:"Songti SC","STSong",Georgia,serif;
-    font-size:13px;letter-spacing:.16em;color:#ffe6be;
-    text-shadow:0 1px 6px rgba(0,0,0,.6);
-  }
-  .mb-door-sub{
-    font-size:10px;letter-spacing:.26em;text-transform:uppercase;
-    color:rgba(255,214,160,.52);
-  }
-
-  /* 打开信箱引导胶囊（打开后淡出） */
-  .mb-open-cta{
-    margin-top:8px;
-    display:inline-flex;align-items:center;gap:8px;
-    padding:12px 28px;border-radius:999px;border:none;cursor:pointer;
-    font:inherit;font-size:14px;font-weight:600;letter-spacing:.06em;color:#2a1708;
-    background:linear-gradient(135deg,#ffe2b3,#ffac5e);
-    box-shadow:0 12px 32px rgba(255,160,80,.4);
-    animation:btnGlow 2.2s ease-in-out infinite;
-    transition:opacity .35s ease,transform .25s ease;
-  }
-  .mb-open-cta:hover{transform:translateY(-1px) scale(1.03)}
-  .mailbox-scene.opened .mb-open-cta{opacity:0;pointer-events:none;height:0;padding:0;margin:0;overflow:hidden}
-
-  /* ---- 展开后的多封火漆信封集合 ---- */
-  .env-tray{
-    width:min(940px,100%);
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(182px,1fr));
-    gap:15px;
-    margin-top:10px;padding:6px 4px 14px;
-    opacity:0;transform:translateY(28px) scale(.95);
-    pointer-events:none;max-height:0;overflow:hidden;
-    transition:opacity .65s ease .18s,transform .72s cubic-bezier(.2,.88,.25,1) .18s,max-height .7s ease;
-  }
-  .mailbox-scene.opened .env-tray{
-    opacity:1;transform:translateY(0) scale(1);
-    pointer-events:auto;max-height:1400px;overflow:visible;
-  }
-
-  .env-card{
-    appearance:none;border:none;text-align:left;cursor:pointer;font:inherit;
-    position:relative;padding:0;border-radius:16px;overflow:hidden;
-    min-height:162px;display:flex;flex-direction:column;justify-content:flex-end;
-    box-shadow:0 16px 36px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.35);
-    transition:transform .32s cubic-bezier(.2,.85,.25,1),box-shadow .32s ease;
-  }
-  .env-card:hover{
-    transform:translateY(-8px) scale(1.025);
-    box-shadow:0 24px 48px rgba(0,0,0,.62),0 0 28px rgba(255,196,115,.26);
-  }
-  .env-card:active{transform:translateY(-3px) scale(.99)}
-
-  /* 4 种信纸纸材配色 */
-  .env-card[data-paper="cream"]{
-    background:linear-gradient(155deg,#fcf7ec 0%,#efe3cd 100%);color:#3b2919;
-    border:1px solid rgba(255,220,170,.65);
-  }
-  .env-card[data-paper="champagne"]{
-    background:linear-gradient(155deg,#f8e8cc 0%,#e5c89b 100%);color:#3a2410;
-    border:1px solid rgba(255,214,150,.75);
-  }
-  .env-card[data-paper="blush"]{
-    background:linear-gradient(155deg,#fdf0f2 0%,#f0d1d8 100%);color:#47222d;
-    border:1px solid rgba(255,205,218,.7);
-  }
-  .env-card[data-paper="midnight"]{
-    background:linear-gradient(155deg,#252a3c 0%,#151824 100%);color:#f7e8d4;
-    border:1px solid rgba(255,207,138,.42);
-  }
-
-  /* 信封顶部三角翻盖 */
-  .env-flap{
-    position:absolute;top:0;left:0;right:0;height:66px;pointer-events:none;
-    background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(0,0,0,.07));
-    clip-path:polygon(0 0,100% 0,50% 96%);
-    border-bottom:1px solid rgba(120,85,45,.15);
-    transition:transform .35s ease;transform-origin:top center;
-  }
-  .env-card[data-paper="midnight"] .env-flap{
-    background:linear-gradient(180deg,rgba(255,215,160,.14),rgba(0,0,0,.22));
-  }
-  .env-card:hover .env-flap{transform:scaleY(.92)}
-
-  /* 翻盖交汇处 3D 浮雕火漆印 */
-  .env-seal{
-    position:absolute;left:50%;top:46px;transform:translateX(-50%);
-    width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
-    font-family:"Songti SC","STSong",Georgia,serif;font-size:12px;font-weight:700;
-    color:rgba(255,244,226,.92);letter-spacing:.02em;
-    background:var(--seal,#c9384a);
-    box-shadow:
-      0 4px 12px rgba(0,0,0,.32),
-      inset 0 2px 3px rgba(255,255,255,.35),
-      inset 0 -3px 5px rgba(0,0,0,.32);
-    border:2px solid rgba(255,236,205,.38);
-    transition:transform .3s ease;
-  }
-  .env-card:hover .env-seal{transform:translateX(-50%) scale(1.1) rotate(-6deg)}
-
-  /* 已拆封印章 */
-  .env-badge{
-    position:absolute;top:10px;right:10px;
-    padding:2px 8px;border-radius:999px;font-size:10px;letter-spacing:.06em;
-    background:rgba(20,16,12,.14);color:inherit;opacity:.65;
-    border:1px solid currentColor;
-  }
-  .env-card.read .env-badge{
-    background:rgba(46,160,108,.18);color:#1f7a50;border-color:rgba(46,160,108,.45);opacity:1;
-  }
-  .env-card[data-paper="midnight"].read .env-badge{
-    color:#8ef0bd;border-color:rgba(142,240,189,.45);
-  }
-
-  .env-body{
-    position:relative;z-index:1;padding:84px 16px 15px;
-    display:flex;flex-direction:column;gap:4px;
-  }
-  .env-from{
-    font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.68;
-  }
-  .env-title{
-    font-size:15.5px;font-weight:600;letter-spacing:.04em;line-height:1.35;
-    font-family:"Songti SC","STSong",Georgia,"PingFang SC",serif;
-  }
-  .env-note{
-    font-size:11.5px;line-height:1.5;opacity:.72;margin-top:2px;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  }
-
-  .mb-actions{
-    margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
-    opacity:0;pointer-events:none;transition:opacity .5s ease .35s;
-  }
-  .mailbox-scene.opened .mb-actions{opacity:1;pointer-events:auto}
 
   /* ---- 全屏无缝 3D 贺卡阅读浮层 ---- */
   .letter-modal{
@@ -917,12 +633,19 @@
     animation:spin 1s linear infinite;
   }
 
+  body.mailbox-mode .brand,
+  body.mailbox-mode .stepper,
+  body.mailbox-mode .bottom-dock,
+  body.mailbox-mode .scene-tools,
+  body.mailbox-mode .cam-card{
+    opacity:0 !important;
+    pointer-events:none !important;
+  }
+  body.mailbox-mode .top-tools{opacity:.9;pointer-events:auto}
+
   @media (max-width:640px){
-    .mailbox-scene.opened .mb-stage{transform:scale(.68);margin:-30px 0 -24px}
-    .env-tray{grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:12px}
-    .env-card{min-height:148px}
-    .env-body{padding:76px 12px 12px}
-    .env-title{font-size:14px}
+    .mb-hud{padding:18px 14px 18px}
+    .mb-tip{display:none}
     .letter-bar{padding:0 10px;height:50px}
     .letter-btn{padding:6px 10px;font-size:11.5px}
     .letter-bar-mid{font-size:12px}
@@ -1113,44 +836,22 @@
   <div class="gift-sub" id="gift-sub">即将自动打开信箱，也可直接点击上方按钮</div>
 </div>
 
-<!-- 美式路边星光信箱：打开信箱门 → 看到大家的火漆信封 → 点击拆信 -->
-<div class="mailbox-scene" id="mailbox-scene" aria-hidden="true">
-  <div class="mb-header">
+<!-- 3D 路边星光信箱极简 HUD（3D 信箱与 3D 火漆信封均在 Three.js 画布中实时渲染） -->
+<div class="mb-hud" id="mb-hud" aria-hidden="true">
+  <div class="mb-hud-top">
     <div class="mb-kicker">✦ 21st Birthday Postbox ✦</div>
-    <h2 class="mb-title" id="mb-title">你有一份专属生日来信</h2>
+    <h2 class="mb-title" id="mb-title">你的 21 岁星光信箱已送达</h2>
     <div class="mb-meta">
-      <span id="mb-subtitle">红旗已竖起 · 点击信箱取出大家的祝福</span>
+      <span id="mb-subtitle">小红旗已竖起 · 点击 3D 信箱打开取出大家的来信</span>
       <span class="mb-count" id="mb-count">0 / 4 已拆封</span>
     </div>
   </div>
-
-  <div class="mb-stage">
-    <div class="mb-halo"></div>
-    <button class="mb-click-zone" id="mb-door-btn" aria-label="打开生日信箱">
-      <div class="mb-post"></div>
-      <div class="mb-shell"></div>
-      <div class="mb-flag" aria-hidden="true">
-        <div class="mb-flag-pole"></div>
-        <div class="mb-flag-head"></div>
-        <div class="mb-flag-pivot"></div>
-      </div>
-      <div class="mb-cavity" aria-hidden="true">
-        <div class="mb-peek"><i></i><i></i><i></i></div>
-      </div>
-      <div class="mb-door">
-        <div class="mb-handle"></div>
-        <div class="mb-plate">No.21 POST</div>
-        <div class="mb-door-sub">Birthday Mail</div>
-      </div>
-    </button>
-    <button class="mb-open-cta" id="mb-open-cta">📬 打开信箱取出信件</button>
-  </div>
-
-  <div class="env-tray" id="env-tray" role="list"></div>
-
-  <div class="mb-actions">
-    <button class="btn" id="mb-toggle-door">合上信箱门</button>
-    <button class="btn ghost" id="mb-replay">回到星光蛋糕</button>
+  <div class="mb-hud-bottom">
+    <div class="mb-tip" id="mb-tip">拖拽可 360° 欣赏 3D 信箱与信封 · 点击信箱门或信封互动</div>
+    <div class="mb-bar">
+      <button class="btn primary" id="mb-toggle-door">📬 打开信箱取出信件</button>
+      <button class="btn ghost" id="mb-replay">回到星光蛋糕</button>
+    </div>
   </div>
 </div>
 
@@ -3100,6 +2801,12 @@ function endDrag(e) {
   try { canvas.releasePointerCapture?.(e?.pointerId); } catch (_) {}
 
   if (dragDist < 8 && performance.now() - downTime < 450) {
+    // 3D 信箱模式下的直接 3D 点击交互（点信封拆信 / 点信箱开门）
+    if (mailboxActive && e) {
+      if (handleMailboxClick(e.clientX, e.clientY)) return;
+      return;
+    }
+
     const card = e ? pickPhoto(e.clientX, e.clientY) : null;
 
     // 点照片 → 特写 / 再点同一张或点空白 → 归位
@@ -3970,15 +3677,13 @@ function blowOut(source) {
 }
 
 const giftTimers = [];
-const mailboxSceneEl = $('mailbox-scene');
+const mbHudEl = $('mb-hud');
 const mbTitleEl = $('mb-title');
 const mbSubtitleEl = $('mb-subtitle');
 const mbCountEl = $('mb-count');
-const mbDoorBtn = $('mb-door-btn');
-const mbOpenCta = $('mb-open-cta');
+const mbTipEl = $('mb-tip');
 const mbToggleDoorBtn = $('mb-toggle-door');
 const mbReplayBtn = $('mb-replay');
-const envTrayEl = $('env-tray');
 const letterModalEl = $('letter-modal');
 const letterBarTitleEl = $('letter-bar-title');
 const letterFrameEl = $('letter-frame');
@@ -3995,8 +3700,11 @@ try {
   if (Array.isArray(saved)) saved.forEach(i => openedLetters.add(i));
 } catch (_) {}
 
+let mailboxActive = false;
 let mailboxOpened = false;
 let currentLetterIdx = -1;
+let hoveredEnvelope = null;
+let hoveredMailbox = false;
 
 function saveOpenedLetters() {
   try {
@@ -4010,40 +3718,730 @@ function escapeHtml(s) {
   })[ch]);
 }
 
+/* ============================================================================
+   13.2 Three.js 实时 3D 美式路边星光信箱 + 挂灯 + 萤火虫 + 3D 立体火漆信封
+   ========================================================================== */
+const mailboxRoot = new THREE.Group();
+mailboxRoot.visible = false;
+scene.add(mailboxRoot);
+
+// 3D 信箱专属电影级三点布光（平时关闭，进入信箱模式后启用）
+const mbLights = new THREE.Group();
+mbLights.visible = false;
+scene.add(mbLights);
+
+const mbHemi = new THREE.HemisphereLight(0xa8c8ff, 0x3b2616, 1.05);
+mbLights.add(mbHemi);
+
+const mbKey = new THREE.DirectionalLight(0xfff1d6, 2.2);
+mbKey.position.set(4.5, 6.2, 5.5);
+mbLights.add(mbKey);
+
+const mbRim = new THREE.DirectionalLight(0x74a4ff, 1.25);
+mbRim.position.set(-5.2, 3.8, -4.5);
+mbLights.add(mbRim);
+
+const mbFill = new THREE.DirectionalLight(0xffc988, 0.75);
+mbFill.position.set(-3.2, 1.5, 4.0);
+mbLights.add(mbFill);
+
+const mbState = {
+  built: false,
+  enterT: 0,
+  openT: 0,
+  openElapsed: 0,
+  doorPivot: null,
+  flagPivot: null,
+  interiorLight: null,
+  lanternLight: null,
+  interiorGlowMat: null,
+  bodyGroup: null,
+  clickableBody: [],
+  envelopes: [],
+  clickableEnvs: [],
+  fireflies: null,
+  fireflySeeds: null,
+  fireflyBase: null
+};
+
+/** 程序化锤纹复古祖母绿漆面金属纹理 */
+function makeEnamelTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 512;
+  const g = cv.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, '#1e4246');
+  grad.addColorStop(0.5, '#143034');
+  grad.addColorStop(1, '#0e2226');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 512);
+
+  // 细腻锤纹/金属拉丝质感
+  for (let i = 0; i < 4200; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = rand(0.6, 2.4);
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,245,220,0.032)' : 'rgba(0,0,0,0.06)';
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** 程序化胡桃木柱木纹纹理 */
+function makeWoodTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 512;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#3b2518';
+  g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 160; i++) {
+    const x = Math.random() * 256;
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(20,10,5,0.28)' : 'rgba(130,85,52,0.16)';
+    g.fillRect(x, 0, rand(1, 4), 512);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 雕刻古铜铭牌纹理 */
+function makeBrassPlateTexture(line1 = 'No. 21', line2 = 'BIRTHDAY POST') {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 200;
+  const g = cv.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 512, 200);
+  bg.addColorStop(0, '#f2cf88');
+  bg.addColorStop(0.45, '#d49d4a');
+  bg.addColorStop(1, '#9e6b29');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 512, 200);
+
+  // 拉丝反光
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = 'rgba(255,250,235,0.06)';
+    g.fillRect(0, Math.random() * 200, 512, 1.5);
+  }
+  // 雕花双边框
+  g.strokeStyle = 'rgba(60,34,10,0.68)';
+  g.lineWidth = 5;
+  g.strokeRect(14, 14, 484, 172);
+  g.strokeStyle = 'rgba(255,244,210,0.45)';
+  g.lineWidth = 2;
+  g.strokeRect(24, 24, 464, 152);
+
+  // 四角铆钉
+  for (const [cx, cy] of [[34, 34], [478, 34], [34, 166], [478, 166]]) {
+    g.fillStyle = '#4a2b0d';
+    g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
+  }
+
+  g.fillStyle = '#2d1706';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '700 66px Georgia, "Songti SC", serif';
+  g.fillText(line1, 256, 86);
+  g.font = '600 24px "Segoe UI", system-ui, sans-serif';
+  g.fillStyle = 'rgba(54,28,8,0.82)';
+  g.fillText(line2, 256, 146);
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+/** 3D 浮雕火漆印贴图（凸起圆边 + 凹印 21 字样） */
+function makeWaxSealTexture(sealHex) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, 256, 256);
+
+  // 融化蜡质渐变主体
+  const base = g.createRadialGradient(105, 96, 14, 128, 128, 118);
+  base.addColorStop(0, '#ffffff44');
+  base.addColorStop(0.28, sealHex);
+  base.addColorStop(1, '#1a060a');
+
+  g.fillStyle = sealHex;
+  g.beginPath();
+  g.arc(128, 128, 116, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = base;
+  g.beginPath();
+  g.arc(128, 128, 116, 0, Math.PI * 2);
+  g.fill();
+
+  // 凸起双环压边
+  g.strokeStyle = 'rgba(255,235,205,0.48)';
+  g.lineWidth = 8;
+  g.beginPath();
+  g.arc(128, 128, 92, 0, Math.PI * 2);
+  g.stroke();
+
+  g.strokeStyle = 'rgba(0,0,0,0.34)';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(128, 128, 82, 0, Math.PI * 2);
+  g.stroke();
+
+  // 21 浮雕印记（CylinderGeometry 顶面 UV 在 rotation.x=+π/2 时顺时针偏 90°，这里逆时针预转 90° 使其完全端正！）
+  g.save();
+  g.translate(128, 128);
+  g.rotate(-Math.PI * 0.5);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '700 84px Georgia, "Songti SC", serif';
+  g.fillStyle = 'rgba(0,0,0,0.34)';
+  g.fillText('21', 3, 4);
+  g.fillStyle = 'rgba(255,240,214,0.95)';
+  g.fillText('21', 0, 0);
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** 1024×660 高清棉纸信封正面纹理（含真实纸纹、烫金内框、折叠翻盖阴影、航空邮票、邮戳与已拆封印章） */
+function paint3DEnvelope(cv, item, isRead) {
+  const W = cv.width, H = cv.height;
+  const g = cv.getContext('2d');
+
+  const palettes = {
+    cream:     { a: '#fdf9f0', b: '#f0e4cd', ink: '#3a2818', sub: 'rgba(84,58,34,0.72)', foil: '#c7964c', flap: 'rgba(130,92,46,0.12)' },
+    champagne: { a: '#faecd2', b: '#e3c494', ink: '#38220f', sub: 'rgba(84,52,22,0.74)', foil: '#b57b2e', flap: 'rgba(116,74,26,0.14)' },
+    blush:     { a: '#fef2f5', b: '#edd0d9', ink: '#4a212e', sub: 'rgba(104,48,66,0.72)', foil: '#c98595', flap: 'rgba(136,64,84,0.12)' },
+    midnight:  { a: '#21273a', b: '#131724', ink: '#f8ead5', sub: 'rgba(244,220,186,0.72)', foil: '#e2b56c', flap: 'rgba(0,0,0,0.32)' }
+  };
+  const pal = palettes[item.paper] || palettes.cream;
+
+  // 1. 高级棉纸底色渐变
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, pal.a);
+  bg.addColorStop(1, pal.b);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  // 2. 细腻纸张纤维噪点
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(60,40,20,0.038)';
+    g.fillRect(x, y, rand(1, 2.6), rand(1, 2.2));
+  }
+
+  // 3. 烫金双线优雅内框
+  g.strokeStyle = pal.foil;
+  g.globalAlpha = 0.62;
+  g.lineWidth = 3;
+  g.strokeRect(26, 26, W - 52, H - 52);
+  g.globalAlpha = 0.30;
+  g.lineWidth = 1.5;
+  g.strokeRect(36, 36, W - 72, H - 72);
+  g.globalAlpha = 1;
+
+  // 4. 信封顶部真实折叠三角翻盖 + 柔和投影
+  g.save();
+  g.shadowColor = 'rgba(20,12,6,0.22)';
+  g.shadowBlur = 24;
+  g.shadowOffsetY = 10;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(W, 0);
+  g.lineTo(W * 0.5, H * 0.45);
+  g.closePath();
+  const flapGrad = g.createLinearGradient(0, 0, 0, H * 0.45);
+  flapGrad.addColorStop(0, item.paper === 'midnight' ? '#2c334a' : '#ffffff');
+  flapGrad.addColorStop(1, pal.b);
+  g.fillStyle = flapGrad;
+  g.fill();
+  g.restore();
+
+  // 翻盖烫金 V 形折边线
+  g.strokeStyle = pal.foil;
+  g.globalAlpha = 0.5;
+  g.lineWidth = 2.2;
+  g.beginPath();
+  g.moveTo(26, 26);
+  g.lineTo(W * 0.5, H * 0.435);
+  g.lineTo(W - 26, 26);
+  g.stroke();
+  g.globalAlpha = 1;
+
+  // 5. 右上角复古齿孔生日邮票 + 圆形邮戳
+  const sx = W - 152, sy = 48, sw = 98, sh = 114;
+  g.save();
+  g.fillStyle = item.paper === 'midnight' ? 'rgba(255,214,150,0.14)' : 'rgba(255,252,245,0.88)';
+  g.fillRect(sx, sy, sw, sh);
+  g.strokeStyle = pal.foil;
+  g.lineWidth = 2;
+  g.setLineDash([5, 4]);
+  g.strokeRect(sx, sy, sw, sh);
+  g.setLineDash([]);
+  g.fillStyle = item.sealColor || '#c9384a';
+  g.globalAlpha = 0.82;
+  g.fillRect(sx + 10, sy + 10, sw - 20, sh - 34);
+  g.globalAlpha = 1;
+  g.fillStyle = '#fff5e6';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '700 34px Georgia, serif';
+  g.fillText('21', sx + sw * 0.5, sy + 46);
+  g.font = '600 11px "Segoe UI", sans-serif';
+  g.fillStyle = pal.ink;
+  g.fillText('AIR MAIL', sx + sw * 0.5, sy + sh - 12);
+  g.restore();
+
+  // 圆形复古邮戳（微斜叠印在邮票旁）
+  g.save();
+  g.translate(sx - 18, sy + 72);
+  g.rotate(-0.22);
+  g.strokeStyle = pal.foil;
+  g.globalAlpha = 0.48;
+  g.lineWidth = 2;
+  g.beginPath(); g.arc(0, 0, 44, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(0, 0, 35, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = pal.foil;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '600 12px Georgia, serif';
+  g.fillText('NO.21', 0, -9);
+  g.font = '600 10px sans-serif';
+  g.fillText('BIRTHDAY', 0, 9);
+  g.restore();
+
+  // 6. 下半部分高级信封落款与标题排版
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = pal.foil;
+  g.font = '600 22px "Segoe UI", "PingFang SC", sans-serif';
+  g.fillText(`✦  FROM  ${item.from}  ✦`, W * 0.5, H * 0.67);
+
+  g.fillStyle = pal.ink;
+  g.font = '600 50px "STKaiti", "Kaiti SC", "Songti SC", Georgia, serif';
+  g.fillText(item.title, W * 0.5, H * 0.785);
+
+  if (item.note) {
+    g.fillStyle = pal.sub;
+    g.font = '400 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+    g.fillText(item.note, W * 0.5, H * 0.885);
+  }
+
+  // 7. 若已拆封：在左上角盖一枚精致的墨绿/暖金「已拆封 ✓」邮戳
+  if (isRead) {
+    g.save();
+    g.translate(142, 108);
+    g.rotate(-0.18);
+    const stampColor = item.paper === 'midnight' ? '#8ef0bd' : '#1e7a52';
+    g.strokeStyle = stampColor;
+    g.fillStyle = stampColor;
+    g.lineWidth = 3.5;
+    g.strokeRect(-72, -26, 144, 52);
+    g.font = '700 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('已拆封 ✓', 0, 1);
+    g.restore();
+  }
+}
+
+/** 创建一封真实 3D 厚卡纸 + 3D 凸起火漆印信封 */
+function create3DEnvelope(item, index) {
+  const group = new THREE.Group();
+
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 660;
+  paint3DEnvelope(cv, item, openedLetters.has(index));
+  const frontTex = new THREE.CanvasTexture(cv);
+  frontTex.colorSpace = THREE.SRGBColorSpace;
+  frontTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: 0xe6c38d, metalness: 0.42, roughness: 0.36
+  });
+  const backMat = new THREE.MeshStandardMaterial({
+    color: item.paper === 'midnight' ? 0x1b2030 : 0xf4e8d2,
+    metalness: 0.08, roughness: 0.72
+  });
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: frontTex, metalness: 0.06, roughness: 0.56
+  });
+
+  const envW = 1.24, envH = 0.80, envD = 0.026;
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(envW, envH, envD),
+    [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat]
+  );
+  slab.userData.envIndex = index;
+  group.add(slab);
+
+  // 真实 3D 凸起火漆印圆柱（镶嵌在信封三角翻盖尖端！）
+  const sealTex = makeWaxSealTexture(item.sealColor || '#c9384a');
+  const sealSideMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(item.sealColor || '#c9384a'),
+    roughness: 0.32, metalness: 0.18
+  });
+  const sealTopMat = new THREE.MeshStandardMaterial({
+    map: sealTex, roughness: 0.28, metalness: 0.16, transparent: true
+  });
+  const sealMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.112, 0.124, 0.022, 32),
+    [sealSideMat, sealTopMat, sealSideMat]
+  );
+  sealMesh.rotation.x = Math.PI * 0.5;
+  sealMesh.position.set(0, 0.042, envD * 0.5 + 0.010);
+  sealMesh.userData.envIndex = index;
+  group.add(sealMesh);
+
+  // 悬停时的柔和暖金背光光晕
+  const haloMat = new THREE.MeshBasicMaterial({
+    map: glowTex, color: 0xffc670, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 1.55), haloMat);
+  halo.position.z = -0.03;
+  group.add(halo);
+
+  return {
+    index,
+    item,
+    group,
+    slab,
+    cv,
+    frontTex,
+    haloMat,
+    hover: 0,
+    flight: 0
+  };
+}
+
+/** 构建真实 3D 美式弧顶路边信箱 + 复古黄铜挂灯 + 漂浮萤火虫 + 3D 信封 */
+function build3DMailboxScene() {
+  if (mbState.built) return;
+  mbState.built = true;
+
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.set(0, 0.52, 0); // 让信箱主体落在画面视觉中心（CAKE_CENTER_Y ≈ 1.05）
+  mailboxRoot.add(bodyGroup);
+  mbState.bodyGroup = bodyGroup;
+
+  const enamelTex = makeEnamelTexture();
+  const woodTex = makeWoodTexture();
+  const plateTex = makeBrassPlateTexture('No. 21', 'BIRTHDAY POST');
+  const doorPlateTex = makeBrassPlateTexture('No. 21', 'OPEN ME');
+
+  const enamelMat = new THREE.MeshStandardMaterial({
+    map: enamelTex, metalness: 0.54, roughness: 0.34
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xe8bc70, metalness: 0.86, roughness: 0.24
+  });
+  const darkBrassMat = new THREE.MeshStandardMaterial({
+    color: 0xa67836, metalness: 0.78, roughness: 0.34
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: woodTex, metalness: 0.08, roughness: 0.78
+  });
+  const flagMat = new THREE.MeshStandardMaterial({
+    color: 0xe62948, emissive: 0x450612, emissiveIntensity: 0.75,
+    metalness: 0.30, roughness: 0.28
+  });
+
+  // 1. 真正中空的 3D 弧顶信箱外壳（外拱形减去内拱孔！）
+  const W = 1.24, H_WALL = 0.34, R = W * 0.5, T = 0.055, DEPTH = 1.66;
+  const shellShape = new THREE.Shape();
+  shellShape.moveTo(-R, 0);
+  shellShape.lineTo(-R, H_WALL);
+  shellShape.absarc(0, H_WALL, R, Math.PI, 0, true);
+  shellShape.lineTo(R, 0);
+  shellShape.closePath();
+
+  const innerHole = new THREE.Path();
+  const rIn = R - T;
+  innerHole.moveTo(-rIn, T);
+  innerHole.lineTo(-rIn, H_WALL);
+  innerHole.absarc(0, H_WALL, rIn, Math.PI, 0, true);
+  innerHole.lineTo(rIn, T);
+  innerHole.closePath();
+  shellShape.holes.push(innerHole);
+
+  const shellGeo = new THREE.ExtrudeGeometry(shellShape, {
+    depth: DEPTH, bevelEnabled: true, bevelSegments: 4, steps: 1, bevelSize: 0.018, bevelThickness: 0.018, curveSegments: 36
+  });
+  shellGeo.translate(0, 0, -DEPTH * 0.5);
+  const shellMesh = new THREE.Mesh(shellGeo, enamelMat);
+  bodyGroup.add(shellMesh);
+  mbState.clickableBody.push(shellMesh);
+
+  // 前端古铜弧形描边唇口（让黑色星空下信箱拱形轮廓闪耀金属高光！）
+  const rimGeo = new THREE.ExtrudeGeometry(shellShape, {
+    depth: 0.042, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.014, bevelThickness: 0.014, curveSegments: 36
+  });
+  rimGeo.translate(0, 0, DEPTH * 0.5 - 0.012);
+  const rimMesh = new THREE.Mesh(rimGeo, brassMat);
+  bodyGroup.add(rimMesh);
+  mbState.clickableBody.push(rimMesh);
+
+  // 后封闭拱背板
+  const capShape = new THREE.Shape();
+  capShape.moveTo(-R, 0);
+  capShape.lineTo(-R, H_WALL);
+  capShape.absarc(0, H_WALL, R, Math.PI, 0, true);
+  capShape.lineTo(R, 0);
+  capShape.closePath();
+  const backCapGeo = new THREE.ExtrudeGeometry(capShape, {
+    depth: 0.05, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.012, bevelThickness: 0.012, curveSegments: 32
+  });
+  backCapGeo.translate(0, 0, -DEPTH * 0.5 - 0.04);
+  bodyGroup.add(new THREE.Mesh(backCapGeo, enamelMat));
+
+  // 信箱内部温暖金光弧形背板（严格匹配内拱弧形，柔光渐变绝不露方角！）
+  const innerArchShape = new THREE.Shape();
+  const rBack = rIn - 0.015;
+  innerArchShape.moveTo(-rBack, T);
+  innerArchShape.lineTo(-rBack, H_WALL);
+  innerArchShape.absarc(0, H_WALL, rBack, Math.PI, 0, true);
+  innerArchShape.lineTo(rBack, T);
+  innerArchShape.closePath();
+
+  const innerCv = document.createElement('canvas');
+  innerCv.width = 256; innerCv.height = 256;
+  const ig = innerCv.getContext('2d');
+  const irad = ig.createRadialGradient(128, 165, 16, 128, 135, 155);
+  irad.addColorStop(0, '#ffe3a8');
+  irad.addColorStop(0.45, '#c97832');
+  irad.addColorStop(0.85, '#3b1e0e');
+  irad.addColorStop(1, '#120a07');
+  ig.fillStyle = irad;
+  ig.fillRect(0, 0, 256, 256);
+  const innerGlowTex = new THREE.CanvasTexture(innerCv);
+  innerGlowTex.colorSpace = THREE.SRGBColorSpace;
+
+  const interiorGlowMat = new THREE.MeshStandardMaterial({
+    map: innerGlowTex, emissiveMap: innerGlowTex,
+    emissive: 0xffb45c, emissiveIntensity: 0.0, roughness: 0.72
+  });
+  mbState.interiorGlowMat = interiorGlowMat;
+  const innerBack = new THREE.Mesh(new THREE.ShapeGeometry(innerArchShape, 32), interiorGlowMat);
+  innerBack.position.set(0, 0, -DEPTH * 0.46);
+  bodyGroup.add(innerBack);
+
+  const interiorLight = new THREE.PointLight(0xffb85c, 0, 6.2, 1.5);
+  interiorLight.position.set(0, 0.45, 0.25);
+  bodyGroup.add(interiorLight);
+  mbState.interiorLight = interiorLight;
+
+  // 两侧精致黄铜雕花铭牌（3/4 视角与侧面清晰可见！）
+  const sidePlateMat = new THREE.MeshStandardMaterial({
+    map: plateTex, metalness: 0.68, roughness: 0.28
+  });
+  const plateGeo = new THREE.BoxGeometry(0.018, 0.24, 0.64);
+  const leftPlate = new THREE.Mesh(plateGeo, sidePlateMat);
+  leftPlate.position.set(-R - 0.014, 0.24, 0.08);
+  bodyGroup.add(leftPlate);
+  const rightPlate = new THREE.Mesh(plateGeo, sidePlateMat);
+  rightPlate.position.set(R + 0.014, 0.24, -0.22);
+  bodyGroup.add(rightPlate);
+
+  // 2. 真实 3D 铰链前拱门（绕底部合页顺滑向下翻开 110°！）
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(0, 0.02, DEPTH * 0.5 + 0.025);
+  bodyGroup.add(doorPivot);
+  mbState.doorPivot = doorPivot;
+
+  const doorGeo = new THREE.ExtrudeGeometry(capShape, {
+    depth: 0.045, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.014, bevelThickness: 0.014, curveSegments: 36
+  });
+  doorGeo.scale(0.955, 0.955, 1);
+  const doorMesh = new THREE.Mesh(doorGeo, enamelMat);
+  doorPivot.add(doorMesh);
+  mbState.clickableBody.push(doorMesh);
+
+  // 门面正中精致黄铜铭牌
+  const doorPlateMat = new THREE.MeshStandardMaterial({
+    map: doorPlateTex, metalness: 0.66, roughness: 0.28
+  });
+  const doorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.022), doorPlateMat);
+  doorPlate.position.set(0, 0.44, 0.058);
+  doorPivot.add(doorPlate);
+  mbState.clickableBody.push(doorPlate);
+
+  // 门顶 3D 弧形古铜拉手
+  const handleLoop = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 14, 24, Math.PI), brassMat);
+  handleLoop.rotation.x = Math.PI * 0.5;
+  handleLoop.position.set(0, 0.74, 0.048);
+  doorPivot.add(handleLoop);
+  mbState.clickableBody.push(handleLoop);
+
+  // 底部 2 枚金属合页铰链筒
+  for (const hx of [-0.36, 0.36]) {
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.14, 16), darkBrassMat);
+    hinge.rotation.z = Math.PI * 0.5;
+    hinge.position.set(hx, 0, 0.015);
+    doorPivot.add(hinge);
+  }
+
+  // 3. 标志性右侧 3D 红漆小红旗（竖起 = 有新信件；打开后顺滑落下！）
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(R + 0.045, 0.30, 0.34);
+  bodyGroup.add(flagPivot);
+  mbState.flagPivot = flagPivot;
+
+  const pivotBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.045, 20), brassMat);
+  pivotBolt.rotation.z = Math.PI * 0.5;
+  flagPivot.add(pivotBolt);
+
+  const flagRod = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.58, 0.036), brassMat);
+  flagRod.position.set(0.018, 0.28, 0);
+  flagPivot.add(flagRod);
+
+  const flagBlade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.20, 0.28), flagMat);
+  flagBlade.position.set(0.018, 0.48, -0.12);
+  flagPivot.add(flagBlade);
+  mbState.clickableBody.push(flagBlade);
+
+  // 4. 胡桃木雕花立柱 + 承托木板 + 两侧古铜斜撑 + 复古黄铜挂灯（吉卜力夜色灵魂！）
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 1.72), woodMat);
+  plank.position.set(0, -0.055, 0);
+  bodyGroup.add(plank);
+
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.05, 0.24), woodMat);
+  post.position.set(0, -1.10, -0.06);
+  bodyGroup.add(post);
+
+  // 柱身黄铜箍环
+  for (const by of [-0.26, -0.82]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.045, 0.27), darkBrassMat);
+    band.position.set(0, by, -0.06);
+    bodyGroup.add(band);
+  }
+
+  // 前后斜撑托臂
+  for (const [sx, sz, rot] of [[0, 0.36, -0.62], [0, -0.48, 0.62]]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), darkBrassMat);
+    strut.position.set(sx, -0.34, sz);
+    strut.rotation.x = rot;
+    bodyGroup.add(strut);
+  }
+
+  // 左侧悬挂的温暖复古黄铜小提灯（点亮整个夜晚的氛围感灵魂！）
+  const lanternGroup = new THREE.Group();
+  lanternGroup.position.set(-0.62, -0.36, 0.14);
+  bodyGroup.add(lanternGroup);
+
+  const armBar = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.036, 0.036), darkBrassMat);
+  armBar.position.set(0.26, 0.24, -0.10);
+  lanternGroup.add(armBar);
+
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.10, 6), brassMat);
+  lanternCap.position.set(0, 0.16, 0);
+  lanternGroup.add(lanternCap);
+
+  const lanternGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.095, 0.075, 0.22, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffd58c })
+  );
+  lanternGlass.position.set(0, 0.02, 0);
+  lanternGroup.add(lanternGlass);
+
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.045, 6), brassMat);
+  lanternBase.position.set(0, -0.10, 0);
+  lanternGroup.add(lanternBase);
+
+  const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xffb85c, transparent: true, opacity: 0.72,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  lanternGlow.scale.set(1.25, 1.25, 1);
+  lanternGlow.position.set(0, 0.02, 0);
+  lanternGroup.add(lanternGlow);
+
+  const lanternLight = new THREE.PointLight(0xffb454, 2.4, 5.5, 1.6);
+  lanternLight.position.set(0, 0.02, 0.12);
+  lanternGroup.add(lanternLight);
+  mbState.lanternLight = lanternLight;
+
+  // 地面微光星光底座光晕
+  const baseHalo = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.8, 4.8),
+    new THREE.MeshBasicMaterial({
+      map: glowTex, color: 0xffa852, transparent: true, opacity: 0.30,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  baseHalo.rotation.x = -Math.PI * 0.5;
+  baseHalo.position.set(0, -1.55, 0);
+  bodyGroup.add(baseHalo);
+
+  // 5. 围绕信箱飘舞的 65 颗暖金星光萤火虫
+  const FF_N = 65;
+  const ffPos = new Float32Array(FF_N * 3);
+  const ffBase = new Float32Array(FF_N * 3);
+  const ffSeeds = new Float32Array(FF_N);
+  for (let i = 0; i < FF_N; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = rand(1.0, 2.8);
+    const x = Math.cos(a) * r;
+    const y = rand(-0.6, 2.2);
+    const z = Math.sin(a) * r;
+    ffPos[i * 3] = ffBase[i * 3] = x;
+    ffPos[i * 3 + 1] = ffBase[i * 3 + 1] = y;
+    ffPos[i * 3 + 2] = ffBase[i * 3 + 2] = z;
+    ffSeeds[i] = Math.random() * 100;
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  const ffMat = new THREE.PointsMaterial({
+    map: glowTex, color: 0xffd58a, size: 0.16, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const fireflies = new THREE.Points(ffGeo, ffMat);
+  mailboxRoot.add(fireflies);
+  mbState.fireflies = fireflies;
+  mbState.fireflyBase = ffBase;
+  mbState.fireflySeeds = ffSeeds;
+
+  // 6. 构建所有 3D 火漆信封（初始静静藏在信箱空腔内部，开门后逐一飞出扇形悬浮！）
+  MAILBOX_LETTERS.forEach((item, i) => {
+    const env = create3DEnvelope(item, i);
+    env.group.position.set(0, 0.90, 0);
+    env.group.scale.setScalar(0.36);
+    mailboxRoot.add(env.group);
+    mbState.envelopes.push(env);
+    mbState.clickableEnvs.push(env.slab);
+  });
+}
+
 function syncMailboxMeta() {
   const total = MAILBOX_LETTERS.length;
   const done = openedLetters.size;
   mbCountEl.textContent = `${done} / ${total} 已拆封`;
   if (!mailboxOpened) {
-    mbTitleEl.textContent = '你有一份专属生日来信';
-    mbSubtitleEl.textContent = `红旗已竖起 · 信箱里有 ${total} 封生日信封待取出`;
+    mbTitleEl.textContent = '你的 21 岁星光信箱已送达';
+    mbSubtitleEl.textContent = `红旗已竖起 · 点击 3D 信箱打开取出 ${total} 封生日来信`;
+    mbTipEl.textContent = '拖拽可 360° 欣赏 3D 复古信箱 · 点击信箱门或下方按钮打开';
+    mbToggleDoorBtn.textContent = '📬 打开信箱取出信件';
+    mbToggleDoorBtn.classList.add('primary');
   } else if (done >= total && total > 0) {
     mbTitleEl.textContent = '全部生日来信已拆完 · 21 岁生日快乐 ✨';
-    mbSubtitleEl.textContent = '随时可以再次点开任意一封重温祝福';
+    mbSubtitleEl.textContent = '随时可以再次点击任意 3D 信封重温大家的祝福';
+    mbTipEl.textContent = '悬停预览 · 点击信封拆开 3D 贺卡 · 拖拽可旋转欣赏';
+    mbToggleDoorBtn.textContent = '合上信箱门';
+    mbToggleDoorBtn.classList.remove('primary');
   } else {
-    mbTitleEl.textContent = '挑一封火漆信封拆开吧';
-    mbSubtitleEl.textContent = '点击任意信封查看对应的 3D 立体生日贺卡';
+    mbTitleEl.textContent = '挑一封 3D 火漆信封拆开吧';
+    mbSubtitleEl.textContent = '悬停拉近 · 点击任意信封进入专属 3D 立体贺卡';
+    mbTipEl.textContent = '拖拽可轻转视角 · 点击任意信封即可拆开阅读';
+    mbToggleDoorBtn.textContent = '合上信箱门';
+    mbToggleDoorBtn.classList.remove('primary');
   }
-  mbToggleDoorBtn.textContent = mailboxOpened ? '合上信箱门' : '打开信箱门';
-}
-
-function renderEnvelopes() {
-  envTrayEl.innerHTML = MAILBOX_LETTERS.map((item, i) => {
-    const read = openedLetters.has(i);
-    const seal = item.sealColor || '#c9384a';
-    const paper = item.paper || 'cream';
-    return `<button class="env-card${read ? ' read' : ''}" data-idx="${i}" data-paper="${escapeHtml(paper)}" role="listitem">
-      <div class="env-flap"></div>
-      <div class="env-seal" style="--seal:${escapeHtml(seal)}">21</div>
-      <span class="env-badge">${read ? '已拆封 ✓' : '未拆封'}</span>
-      <div class="env-body">
-        <span class="env-from">FROM ${escapeHtml(item.from)}</span>
-        <span class="env-title">${escapeHtml(item.title)}</span>
-        ${item.note ? `<span class="env-note">${escapeHtml(item.note)}</span>` : ''}
-      </div>
-    </button>`;
-  }).join('');
-  syncMailboxMeta();
 }
 
 function showMailbox() {
@@ -4051,16 +4449,208 @@ function showMailbox() {
   giftTimers.length = 0;
   giftCardEl.classList.remove('show');
   giftMaskEl.classList.remove('show');
-  renderEnvelopes();
-  mailboxSceneEl.classList.add('show');
-  mailboxSceneEl.setAttribute('aria-hidden', 'false');
+
+  build3DMailboxScene();
+  mailboxActive = true;
+  document.body.classList.add('mailbox-mode');
+  cakeGroup.visible = false;
+  photoGroup.visible = false;
+  photosActive = false;
+  mailboxRoot.visible = true;
+  mbLights.visible = true;
+  mbHudEl.classList.add('show');
+  mbHudEl.setAttribute('aria-hidden', 'false');
+
+  // 经典 3/4 电影级机位展示 3D 信箱立体轮廓、古铜铭牌、挂灯与竖起小红旗
+  state.viewYawTarget = 0.42;
+  state.viewPitchTarget = 0.10;
+  state.distTarget = 5.4;
+  syncMailboxMeta();
 }
 
 function setMailboxOpen(open) {
   mailboxOpened = !!open;
-  mailboxSceneEl.classList.toggle('opened', mailboxOpened);
+  if (mailboxOpened) {
+    mbState.openElapsed = 0;
+    SoundEngine.sfxMailboxOpen();
+    // 开门后按当前屏幕宽高比自适应拉距，确保最左/最右信封在窄屏和宽屏都留出舒适边距
+    state.viewYawTarget = 0.06;
+    state.viewPitchTarget = 0.06;
+    const asp = window.innerWidth / window.innerHeight;
+    const tanH = Math.tan((camera.fov * Math.PI) / 360) * Math.max(0.45, asp);
+    const needW = asp < 0.88 ? 2.2 : 3.25;
+    state.distTarget = clamp(Math.max(6.2, needW / tanH + 1.45) / distScale, 6.0, 10.5);
+  } else {
+    hoveredEnvelope = null;
+    photoTipEl.classList.remove('show');
+    state.viewYawTarget = 0.42;
+    state.viewPitchTarget = 0.10;
+    state.distTarget = 5.4;
+  }
   syncMailboxMeta();
-  if (mailboxOpened) SoundEngine.sfxMailboxOpen();
+}
+
+function handleMailboxClick(clientX, clientY) {
+  if (!mailboxActive || letterModalEl.classList.contains('show')) return false;
+  setNDC(clientX, clientY);
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  // 打开状态优先检测是否点中某封悬浮的 3D 信封
+  if (mailboxOpened && mbState.openT > 0.35) {
+    const envHits = raycaster.intersectObjects(mbState.clickableEnvs, false);
+    if (envHits.length) {
+      const idx = envHits[0].object.userData.envIndex;
+      if (idx !== undefined) {
+        openLetterAt(idx);
+        return true;
+      }
+    }
+  }
+
+  // 检测是否点中 3D 信箱本体 / 拱门 / 红旗
+  const boxHits = raycaster.intersectObjects(mbState.clickableBody, false);
+  if (boxHits.length) {
+    setMailboxOpen(!mailboxOpened);
+    return true;
+  }
+  return false;
+}
+
+function updateMailbox3D(dt, t) {
+  if (!mailboxActive || !mbState.built) return;
+
+  mbState.enterT = damp(mbState.enterT, 1, 3.2, dt);
+  mbState.openT = damp(mbState.openT, mailboxOpened ? 1 : 0, 3.6, dt);
+  if (mailboxOpened) mbState.openElapsed += dt;
+
+  // 信箱本体：关闭时居中展示，打开后优雅抬升退后，让发光信箱口与下方 3D 信封扇阵互不遮挡！
+  const bg = mbState.bodyGroup;
+  const targetZ = mailboxOpened ? -1.85 : 0.0;
+  const targetY = mailboxOpened ? 1.24 : 0.56;
+  const targetRotY = mailboxOpened ? 0.30 : Math.sin(t * 0.45) * 0.05;
+  bg.position.z = damp(bg.position.z, targetZ, 3.2, dt);
+  bg.position.y = damp(bg.position.y, targetY, 3.2, dt);
+  bg.rotation.y = damp(bg.rotation.y, targetRotY, 3.0, dt);
+  bg.scale.setScalar((mailboxOpened ? 0.88 : 1.0) * (0.82 + 0.18 * mbState.enterT));
+
+  // 3D 前门沿底部合页顺滑向下打开 110°，侧边红旗顺滑放下 86°
+  mbState.doorPivot.rotation.x = mbState.openT * 1.94;
+  const flagWiggle = !mailboxOpened ? Math.sin(t * 3.2) * 0.06 : 0;
+  mbState.flagPivot.rotation.x = mbState.openT * 1.48 + flagWiggle;
+
+  // 开门后信箱内部暖金灯光涌出 + 挂灯呼吸微闪
+  mbState.interiorLight.intensity = mbState.openT * (4.4 + Math.sin(t * 5.0) * 0.25);
+  mbState.interiorGlowMat.emissiveIntensity = mbState.openT * 1.55;
+  mbState.lanternLight.intensity = 2.3 + Math.sin(t * 4.2) * 0.28;
+
+  // 萤火虫轻盈漂浮
+  const ffArr = mbState.fireflies.geometry.attributes.position.array;
+  const ffBase = mbState.fireflyBase;
+  const ffSeeds = mbState.fireflySeeds;
+  for (let i = 0; i < ffSeeds.length; i++) {
+    const s = ffSeeds[i];
+    ffArr[i * 3]     = ffBase[i * 3]     + Math.sin(t * 0.55 + s) * 0.24;
+    ffArr[i * 3 + 1] = ffBase[i * 3 + 1] + Math.cos(t * 0.48 + s * 1.3) * 0.22;
+    ffArr[i * 3 + 2] = ffBase[i * 3 + 2] + Math.sin(t * 0.52 + s * 0.7) * 0.24;
+  }
+  mbState.fireflies.geometry.attributes.position.needsUpdate = true;
+
+  // 3D 悬停检测（信封或信箱）
+  if (!letterModalEl.classList.contains('show')) {
+    raycaster.setFromCamera(pointerNDC, camera);
+    let nextEnv = null;
+    if (mailboxOpened && mbState.openT > 0.35) {
+      const hits = raycaster.intersectObjects(mbState.clickableEnvs, false);
+      if (hits.length) {
+        const idx = hits[0].object.userData.envIndex;
+        nextEnv = mbState.envelopes[idx] || null;
+      }
+    }
+    const prevEnv = hoveredEnvelope;
+    hoveredEnvelope = nextEnv;
+    hoveredMailbox = !hoveredEnvelope && raycaster.intersectObjects(mbState.clickableBody, false).length > 0;
+
+    if (hoveredEnvelope !== prevEnv) {
+      if (hoveredEnvelope) {
+        photoTipEl.textContent = `点击拆开 · 来自 ${hoveredEnvelope.item.from}《${hoveredEnvelope.item.title}》`;
+        photoTipEl.classList.add('show');
+      } else {
+        photoTipEl.classList.remove('show');
+      }
+    }
+    if (hoveredEnvelope) {
+      photoTipEl.style.left = pointerX + 'px';
+      photoTipEl.style.top = pointerY - 14 + 'px';
+    }
+    if (!dragging) {
+      canvas.style.cursor = (hoveredEnvelope || hoveredMailbox) ? 'pointer' : 'grab';
+    }
+  } else {
+    hoveredEnvelope = null;
+    photoTipEl.classList.remove('show');
+  }
+
+  // 3D 信封逐一从信箱口飞出并展开成弧形悬浮扇阵（自适应横屏弧阵 / 竖屏 2 列阵）
+  const envs = mbState.envelopes;
+  const total = envs.length;
+  const portrait = (window.innerWidth / window.innerHeight) < 0.88;
+  const cols = portrait ? 2 : Math.min(total, 4);
+  const rows = Math.ceil(total / cols);
+
+  for (let i = 0; i < total; i++) {
+    const env = envs[i];
+    const delay = i * 0.11;
+    const targetFlight = mailboxOpened ? clamp01((mbState.openElapsed - delay) / 0.75) : 0;
+    env.flight = damp(env.flight, targetFlight, mailboxOpened ? 5.2 : 6.0, dt);
+
+    const isHov = hoveredEnvelope === env;
+    env.hover = damp(env.hover, isHov ? 1 : 0, 9.0, dt);
+
+    // 缓出曲线（先从信箱口水平滑出，再优雅上扬展扇）
+    const f = env.flight;
+    const ease = 1 - Math.pow(1 - f, 3);
+
+    // 起点：藏在信箱腔体内部
+    const sx = (i - (total - 1) * 0.5) * 0.05;
+    const sy = bg.position.y + 0.34;
+    const sz = bg.position.z + 0.05;
+
+    // 终点：优雅的 3D 弧形扇面排布（悬停时平滑拉近镜头）
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const rowCols = (row === rows - 1) ? (total - row * cols) : cols;
+    const normX = rowCols > 1 ? (col / (rowCols - 1)) * 2 - 1 : 0; // -1..+1
+    const spreadX = portrait ? 1.48 : Math.min(2.42, 0.82 * (rowCols - 1));
+    const tx = normX * spreadX;
+    const ty = (rows > 1 ? (0.86 + (0.5 - row / (rows - 1)) * 0.94) : 0.48)
+             + (1 - normX * normX) * 0.12
+             + Math.sin(t * 1.15 + i * 1.4) * 0.04 * ease
+             + env.hover * 0.14;
+    const tz = (portrait ? 1.25 : 1.38) - normX * normX * 0.30 + env.hover * 0.44;
+
+    // 飞行中途经过信箱口前方形成优雅弧线
+    const arcLift = Math.sin(ease * Math.PI) * 0.35;
+    env.group.position.set(
+      sx + (tx - sx) * ease,
+      sy + (ty - sy) * ease + arcLift * 0.3,
+      sz + (tz - sz) * ease + arcLift * 0.45
+    );
+
+    // 弧形朝向：每封信封微微向中心内扣，宛如漂浮在面前的真实信笺扇面
+    const targetRotY = -normX * (portrait ? 0.12 : 0.24) * (1 - env.hover * 0.6);
+    const targetRotZ = -normX * 0.045 * (1 - env.hover) + Math.sin(t * 0.8 + i) * 0.02;
+    const targetRotX = -0.06 * (1 - env.hover);
+    env.group.rotation.set(
+      (1 - ease) * (-Math.PI * 0.45) + targetRotX * ease,
+      targetRotY * ease,
+      targetRotZ * ease
+    );
+
+    const sc = (0.34 + 0.66 * ease) * (1 + env.hover * 0.11);
+    env.group.scale.setScalar(sc);
+    env.group.visible = f > 0.02 || mbState.openT > 0.08;
+    env.haloMat.opacity = ease * (0.14 + env.hover * 0.58);
+  }
 }
 
 function openLetterAt(idx) {
@@ -4069,11 +4659,22 @@ function openLetterAt(idx) {
   const targetIdx = ((idx % total) + total) % total;
   const item = MAILBOX_LETTERS[targetIdx];
   currentLetterIdx = targetIdx;
-  openedLetters.add(targetIdx);
-  saveOpenedLetters();
-  renderEnvelopes();
+
+  if (!openedLetters.has(targetIdx)) {
+    openedLetters.add(targetIdx);
+    saveOpenedLetters();
+    // 实时重绘该 3D 信封的高清棉纸纹理，盖上「已拆封 ✓」邮戳！
+    const env = mbState.envelopes[targetIdx];
+    if (env) {
+      paint3DEnvelope(env.cv, env.item, true);
+      env.frontTex.needsUpdate = true;
+    }
+  }
+  syncMailboxMeta();
 
   SoundEngine.sfxEnvelope();
+  hoveredEnvelope = null;
+  photoTipEl.classList.remove('show');
   letterBarTitleEl.innerHTML = `From ${escapeHtml(item.from)} · ${escapeHtml(item.title)}<small>${targetIdx + 1} / ${total}</small>`;
   letterExtEl.href = item.url || CARD_URL;
   letterPrevBtn.style.display = total > 1 ? '' : 'none';
@@ -4099,17 +4700,8 @@ letterFrameEl.addEventListener('load', () => {
   }
 });
 
-mbDoorBtn.addEventListener('click', () => setMailboxOpen(!mailboxOpened));
-mbOpenCta.addEventListener('click', () => setMailboxOpen(true));
 mbToggleDoorBtn.addEventListener('click', () => setMailboxOpen(!mailboxOpened));
-mbReplayBtn.addEventListener('click', () => location.href = location.pathname);
-
-envTrayEl.addEventListener('click', e => {
-  const card = e.target.closest('.env-card[data-idx]');
-  if (!card) return;
-  openLetterAt(Number(card.dataset.idx));
-});
-
+mbReplayBtn.addEventListener('click', () => { location.href = location.pathname; });
 letterBackBtn.addEventListener('click', closeLetterModal);
 letterPrevBtn.addEventListener('click', () => openLetterAt(currentLetterIdx - 1));
 letterNextBtn.addEventListener('click', () => openLetterAt(currentLetterIdx + 1));
@@ -4508,15 +5100,21 @@ function animate() {
   groundGlow.material.opacity *= (0.45 + 0.55 * ignite) * (1 + ritual.burst * 1.6);
   groundGlow.scale.setScalar(1 + ritual.burst * 0.55);
 
+  /* ---- 3D 路边信箱与漂浮信封动画 ---- */
+  if (mailboxActive) {
+    updateMailbox3D(dt, t);
+  }
+
   /* ---- 相机 ---- */
   const dist = state.dist * distScale;
   const cosP = Math.cos(state.viewPitch);
+  const lookY = mailboxActive ? 0.90 : CAKE_CENTER_Y;
   camera.position.set(
     Math.sin(state.viewYaw) * cosP * dist,
-    Math.sin(state.viewPitch) * dist + CAKE_CENTER_Y,
+    Math.sin(state.viewPitch) * dist + lookY,
     Math.cos(state.viewYaw) * cosP * dist
   );
-  camera.lookAt(0, CAKE_CENTER_Y, 0);
+  camera.lookAt(0, lookY, 0);
 
   /* ---- 进度条兜底 ---- */
   if (!cameraOn) {
@@ -4578,7 +5176,7 @@ window.__cakeDebug = {
   ritual, state, gesture, renderer, camera, analyzeHand, onHandResults,
   SITE_BRAND, CARD_URL, MAILBOX_LETTERS, MEMORY_PHOTOS, photoGroup, photos, SoundEngine,
   enterExperience, igniteCandle, age21Morph, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
-  showMailbox, setMailboxOpen, openLetterAt, closeLetterModal,
+  showMailbox, setMailboxOpen, openLetterAt, closeLetterModal, mbState, mailboxRoot,
   enableMic, detectBlow, classifyBlow, MIC,
   age21Targets, bouquetTargets, wishRings,
   focusCard: i => { focusedCard = (i === null || i === undefined) ? null : photos[i]; return focusedCard ? focusedCard.index : null; },
