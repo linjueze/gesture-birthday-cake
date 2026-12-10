@@ -526,6 +526,408 @@
   body.celebrating .cam-card{opacity:.12;pointer-events:none}
   body.celebrating .stepper{opacity:.4}
 
+  /* ============================================================
+     美式路边星光信箱 + 多封火漆信封 + 无缝拆信阅读器
+     ============================================================ */
+  .mailbox-scene{
+    position:fixed;inset:0;z-index:9;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:26px 20px 28px;overflow-y:auto;
+    background:
+      radial-gradient(ellipse 72% 62% at 50% 42%,rgba(42,26,12,.42),rgba(5,6,11,.88) 76%),
+      rgba(6,7,12,.55);
+    backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .85s ease,visibility .85s ease;
+  }
+  .mailbox-scene.show{opacity:1;visibility:visible;pointer-events:auto}
+  .mailbox-scene.opened{justify-content:flex-start;padding-top:max(26px,4vh)}
+
+  .mb-header{
+    text-align:center;margin-bottom:18px;
+    transition:transform .6s cubic-bezier(.2,.85,.25,1);
+  }
+  .mb-kicker{
+    font-size:11px;letter-spacing:.42em;text-transform:uppercase;
+    color:rgba(255,214,160,.66);margin-bottom:8px;
+  }
+  .mb-title{
+    margin:0;font-size:clamp(22px,4.2vw,30px);font-weight:500;letter-spacing:.08em;
+    font-family:"Songti SC","STSong",Georgia,"PingFang SC",serif;
+    background:linear-gradient(100deg,#fff7e8,#ffd392 52%,#ffa982);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 24px rgba(255,176,94,.28));
+  }
+  .mb-meta{
+    margin-top:10px;display:inline-flex;align-items:center;gap:10px;
+    font-size:12px;letter-spacing:.06em;color:rgba(255,232,204,.68);
+  }
+  .mb-count{
+    padding:3px 11px;border-radius:999px;
+    background:rgba(255,207,138,.12);border:1px solid rgba(255,207,138,.28);
+    color:#ffe4bd;font-size:11.5px;
+  }
+
+  /* ---- 国外经典弧顶路边信箱（3D 透视开门 + 侧边小红旗） ---- */
+  .mb-stage{
+    position:relative;display:flex;flex-direction:column;align-items:center;
+    perspective:1100px;margin:6px 0 8px;
+    transition:transform .75s cubic-bezier(.2,.85,.25,1),margin .75s ease;
+  }
+  .mailbox-scene.opened .mb-stage{
+    transform:scale(.76);
+    margin:-22px 0 -18px;
+  }
+
+  .mb-halo{
+    position:absolute;top:24px;left:50%;transform:translateX(-50%);
+    width:320px;height:210px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(ellipse,rgba(255,186,98,.26),rgba(255,140,70,.06) 52%,rgba(0,0,0,0) 74%);
+    filter:blur(12px);transition:opacity .6s ease,transform .6s ease;
+  }
+  .mailbox-scene.opened .mb-halo{
+    opacity:1;transform:translateX(-50%) scale(1.25);
+    background:radial-gradient(ellipse,rgba(255,206,120,.42),rgba(255,150,80,.10) 56%,rgba(0,0,0,0) 76%);
+  }
+
+  .mb-click-zone{
+    appearance:none;border:none;background:none;padding:0;cursor:pointer;
+    position:relative;width:270px;height:236px;color:inherit;font:inherit;
+    outline:none;transition:transform .25s ease;
+  }
+  .mailbox-scene:not(.opened) .mb-click-zone:hover{transform:translateY(-4px) scale(1.02)}
+  .mailbox-scene:not(.opened) .mb-click-zone:active{transform:scale(.98)}
+
+  /* 信箱木质与黄铜底座柱 */
+  .mb-post{
+    position:absolute;left:50%;bottom:0;transform:translateX(-50%);
+    width:34px;height:82px;border-radius:0 0 8px 8px;
+    background:linear-gradient(90deg,#1c1410,#3b291e 42%,#281c14 78%,#140e0a);
+    border:1px solid rgba(255,207,138,.16);border-top:none;
+    box-shadow:0 16px 32px rgba(0,0,0,.6);
+  }
+  .mb-post::before{
+    content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);
+    width:118px;height:12px;border-radius:6px;
+    background:linear-gradient(180deg,#4c3525,#261a12);
+    border:1px solid rgba(255,207,138,.22);
+    box-shadow:0 4px 12px rgba(0,0,0,.5);
+  }
+  .mb-post::after{
+    content:"";position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);
+    width:140px;height:14px;border-radius:50%;
+    background:radial-gradient(ellipse,rgba(255,190,110,.22),rgba(0,0,0,0) 72%);
+  }
+
+  /* 信箱侧身（微 3D 纵深外壳） */
+  .mb-shell{
+    position:absolute;left:28px;top:24px;width:214px;height:132px;
+    border-radius:74px 74px 12px 12px;
+    background:linear-gradient(160deg,#303444 0%,#1d202d 44%,#13151f 100%);
+    border:1.5px solid rgba(255,207,138,.34);
+    box-shadow:
+      inset 0 10px 24px rgba(255,220,168,.12),
+      inset 0 -10px 18px rgba(0,0,0,.6),
+      14px -6px 0 -4px #171a25,
+      14px -6px 0 -2.5px rgba(255,207,138,.22),
+      0 22px 48px rgba(0,0,0,.65);
+  }
+  /* 顶脊金属高光与黄铜铭牌 */
+  .mb-shell::before{
+    content:"";position:absolute;left:22px;right:22px;top:9px;height:14px;border-radius:99px;
+    background:linear-gradient(90deg,rgba(255,232,190,0),rgba(255,232,190,.24) 50%,rgba(255,232,190,0));
+  }
+
+  /* 侧边标志性小红旗（竖起 = 有新信件；打开后放下！） */
+  .mb-flag{
+    position:absolute;right:12px;top:52px;width:18px;height:66px;
+    transform-origin:9px 56px;
+    transform:rotate(0deg);
+    transition:transform .65s cubic-bezier(.34,1.4,.5,1);
+    pointer-events:none;
+  }
+  .mailbox-scene.opened .mb-flag{transform:rotate(86deg)}
+  .mb-flag-pole{
+    position:absolute;left:7px;top:14px;width:4px;height:46px;border-radius:3px;
+    background:linear-gradient(180deg,#ffcf8a,#b97b38);
+    box-shadow:0 0 8px rgba(255,190,110,.35);
+  }
+  .mb-flag-head{
+    position:absolute;left:7px;top:2px;width:28px;height:18px;
+    border-radius:3px 7px 7px 2px;
+    background:linear-gradient(135deg,#ff5e7e,#c92a49);
+    border:1px solid rgba(255,226,190,.42);
+    box-shadow:0 0 18px rgba(255,80,115,.65);
+  }
+  .mb-flag-pivot{
+    position:absolute;left:4px;bottom:5px;width:10px;height:10px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#ffe5b4,#b67936);
+    border:1px solid rgba(255,255,255,.3);
+  }
+
+  /* 信箱内部空腔（开门后透出暖金灯光与探出的信封边角） */
+  .mb-cavity{
+    position:absolute;left:42px;top:36px;width:186px;height:112px;
+    border-radius:64px 64px 8px 8px;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 82%,#ffd594 0%,#b86c2c 36%,#24150d 76%,#0d090a 100%);
+    box-shadow:inset 0 8px 26px rgba(0,0,0,.78);
+    opacity:0;transition:opacity .45s ease;
+  }
+  .mailbox-scene.opened .mb-cavity{opacity:1}
+  /* 门内微微探头的信封栈 */
+  .mb-peek{
+    position:absolute;left:50%;bottom:12px;width:122px;height:66px;
+    transform:translateX(-50%) translateY(26px);
+    transition:transform .7s cubic-bezier(.2,.9,.25,1) .15s;
+  }
+  .mailbox-scene.opened .mb-peek{transform:translateX(-50%) translateY(4px)}
+  .mb-peek i{
+    position:absolute;inset:0;border-radius:7px;
+    background:linear-gradient(160deg,#fff6e6,#e9d3b0);
+    border:1px solid rgba(255,207,138,.55);
+    box-shadow:0 4px 12px rgba(0,0,0,.35);
+  }
+  .mb-peek i:nth-child(1){transform:rotate(-6deg) translate(-8px,-6px);opacity:.78}
+  .mb-peek i:nth-child(2){transform:rotate(5deg) translate(8px,-3px);opacity:.88}
+  .mb-peek i:nth-child(3){
+    transform:rotate(0deg);
+    background:linear-gradient(160deg,#fffaf0,#f1dec0);
+  }
+  .mb-peek i:nth-child(3)::after{
+    content:"✦";position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+    width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+    font-size:10px;color:#fff3dc;font-style:normal;
+    background:radial-gradient(circle at 35% 35%,#e8556d,#a41d36);
+    box-shadow:0 2px 6px rgba(0,0,0,.35);
+  }
+
+  /* 前置弧顶信箱门（3D 向下翻转打开） */
+  .mb-door{
+    position:absolute;left:36px;top:30px;width:198px;height:122px;
+    border-radius:68px 68px 10px 10px;
+    background:linear-gradient(165deg,#353a4e 0%,#222636 48%,#161924 100%);
+    border:1.5px solid rgba(255,207,138,.44);
+    box-shadow:
+      inset 0 2px 0 rgba(255,240,210,.22),
+      inset 0 -8px 18px rgba(0,0,0,.48),
+      0 8px 20px rgba(0,0,0,.45);
+    transform-origin:50% 100%;
+    transform:rotateX(0deg);
+    transition:transform .82s cubic-bezier(.22,.88,.32,1);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  }
+  .mailbox-scene.opened .mb-door{
+    transform:rotateX(-108deg);
+  }
+  /* 门顶黄铜拉手 */
+  .mb-handle{
+    width:36px;height:8px;border-radius:99px;margin-top:-12px;margin-bottom:6px;
+    background:linear-gradient(180deg,#ffe4b5,#c98c42);
+    box-shadow:0 2px 8px rgba(0,0,0,.55),0 0 12px rgba(255,196,110,.35);
+  }
+  .mb-plate{
+    padding:4px 12px;border-radius:6px;
+    background:linear-gradient(135deg,rgba(255,214,150,.18),rgba(255,180,95,.07));
+    border:1px solid rgba(255,207,138,.36);
+    font-family:"Songti SC","STSong",Georgia,serif;
+    font-size:13px;letter-spacing:.16em;color:#ffe6be;
+    text-shadow:0 1px 6px rgba(0,0,0,.6);
+  }
+  .mb-door-sub{
+    font-size:10px;letter-spacing:.26em;text-transform:uppercase;
+    color:rgba(255,214,160,.52);
+  }
+
+  /* 打开信箱引导胶囊（打开后淡出） */
+  .mb-open-cta{
+    margin-top:8px;
+    display:inline-flex;align-items:center;gap:8px;
+    padding:12px 28px;border-radius:999px;border:none;cursor:pointer;
+    font:inherit;font-size:14px;font-weight:600;letter-spacing:.06em;color:#2a1708;
+    background:linear-gradient(135deg,#ffe2b3,#ffac5e);
+    box-shadow:0 12px 32px rgba(255,160,80,.4);
+    animation:btnGlow 2.2s ease-in-out infinite;
+    transition:opacity .35s ease,transform .25s ease;
+  }
+  .mb-open-cta:hover{transform:translateY(-1px) scale(1.03)}
+  .mailbox-scene.opened .mb-open-cta{opacity:0;pointer-events:none;height:0;padding:0;margin:0;overflow:hidden}
+
+  /* ---- 展开后的多封火漆信封集合 ---- */
+  .env-tray{
+    width:min(940px,100%);
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(182px,1fr));
+    gap:15px;
+    margin-top:10px;padding:6px 4px 14px;
+    opacity:0;transform:translateY(28px) scale(.95);
+    pointer-events:none;max-height:0;overflow:hidden;
+    transition:opacity .65s ease .18s,transform .72s cubic-bezier(.2,.88,.25,1) .18s,max-height .7s ease;
+  }
+  .mailbox-scene.opened .env-tray{
+    opacity:1;transform:translateY(0) scale(1);
+    pointer-events:auto;max-height:1400px;overflow:visible;
+  }
+
+  .env-card{
+    appearance:none;border:none;text-align:left;cursor:pointer;font:inherit;
+    position:relative;padding:0;border-radius:16px;overflow:hidden;
+    min-height:162px;display:flex;flex-direction:column;justify-content:flex-end;
+    box-shadow:0 16px 36px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.35);
+    transition:transform .32s cubic-bezier(.2,.85,.25,1),box-shadow .32s ease;
+  }
+  .env-card:hover{
+    transform:translateY(-8px) scale(1.025);
+    box-shadow:0 24px 48px rgba(0,0,0,.62),0 0 28px rgba(255,196,115,.26);
+  }
+  .env-card:active{transform:translateY(-3px) scale(.99)}
+
+  /* 4 种信纸纸材配色 */
+  .env-card[data-paper="cream"]{
+    background:linear-gradient(155deg,#fcf7ec 0%,#efe3cd 100%);color:#3b2919;
+    border:1px solid rgba(255,220,170,.65);
+  }
+  .env-card[data-paper="champagne"]{
+    background:linear-gradient(155deg,#f8e8cc 0%,#e5c89b 100%);color:#3a2410;
+    border:1px solid rgba(255,214,150,.75);
+  }
+  .env-card[data-paper="blush"]{
+    background:linear-gradient(155deg,#fdf0f2 0%,#f0d1d8 100%);color:#47222d;
+    border:1px solid rgba(255,205,218,.7);
+  }
+  .env-card[data-paper="midnight"]{
+    background:linear-gradient(155deg,#252a3c 0%,#151824 100%);color:#f7e8d4;
+    border:1px solid rgba(255,207,138,.42);
+  }
+
+  /* 信封顶部三角翻盖 */
+  .env-flap{
+    position:absolute;top:0;left:0;right:0;height:66px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(0,0,0,.07));
+    clip-path:polygon(0 0,100% 0,50% 96%);
+    border-bottom:1px solid rgba(120,85,45,.15);
+    transition:transform .35s ease;transform-origin:top center;
+  }
+  .env-card[data-paper="midnight"] .env-flap{
+    background:linear-gradient(180deg,rgba(255,215,160,.14),rgba(0,0,0,.22));
+  }
+  .env-card:hover .env-flap{transform:scaleY(.92)}
+
+  /* 翻盖交汇处 3D 浮雕火漆印 */
+  .env-seal{
+    position:absolute;left:50%;top:46px;transform:translateX(-50%);
+    width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+    font-family:"Songti SC","STSong",Georgia,serif;font-size:12px;font-weight:700;
+    color:rgba(255,244,226,.92);letter-spacing:.02em;
+    background:var(--seal,#c9384a);
+    box-shadow:
+      0 4px 12px rgba(0,0,0,.32),
+      inset 0 2px 3px rgba(255,255,255,.35),
+      inset 0 -3px 5px rgba(0,0,0,.32);
+    border:2px solid rgba(255,236,205,.38);
+    transition:transform .3s ease;
+  }
+  .env-card:hover .env-seal{transform:translateX(-50%) scale(1.1) rotate(-6deg)}
+
+  /* 已拆封印章 */
+  .env-badge{
+    position:absolute;top:10px;right:10px;
+    padding:2px 8px;border-radius:999px;font-size:10px;letter-spacing:.06em;
+    background:rgba(20,16,12,.14);color:inherit;opacity:.65;
+    border:1px solid currentColor;
+  }
+  .env-card.read .env-badge{
+    background:rgba(46,160,108,.18);color:#1f7a50;border-color:rgba(46,160,108,.45);opacity:1;
+  }
+  .env-card[data-paper="midnight"].read .env-badge{
+    color:#8ef0bd;border-color:rgba(142,240,189,.45);
+  }
+
+  .env-body{
+    position:relative;z-index:1;padding:84px 16px 15px;
+    display:flex;flex-direction:column;gap:4px;
+  }
+  .env-from{
+    font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.68;
+  }
+  .env-title{
+    font-size:15.5px;font-weight:600;letter-spacing:.04em;line-height:1.35;
+    font-family:"Songti SC","STSong",Georgia,"PingFang SC",serif;
+  }
+  .env-note{
+    font-size:11.5px;line-height:1.5;opacity:.72;margin-top:2px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+
+  .mb-actions{
+    margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+    opacity:0;pointer-events:none;transition:opacity .5s ease .35s;
+  }
+  .mailbox-scene.opened .mb-actions{opacity:1;pointer-events:auto}
+
+  /* ---- 全屏无缝 3D 贺卡阅读浮层 ---- */
+  .letter-modal{
+    position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;
+    background:#07080e;
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .45s ease,visibility .45s ease;
+  }
+  .letter-modal.show{opacity:1;visibility:visible;pointer-events:auto}
+  .letter-bar{
+    flex:none;height:54px;padding:0 16px;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    background:rgba(12,13,20,.92);border-bottom:1px solid rgba(255,207,138,.2);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    z-index:2;
+  }
+  .letter-bar-mid{
+    text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font-size:13px;letter-spacing:.05em;color:#ffe6bf;
+  }
+  .letter-bar-mid small{
+    margin-left:8px;font-size:11px;color:rgba(255,214,160,.52);
+  }
+  .letter-bar-right{display:flex;align-items:center;gap:6px}
+  .letter-btn{
+    appearance:none;border:1px solid rgba(255,207,138,.24);
+    background:rgba(255,214,160,.08);color:#ffeacb;text-decoration:none;
+    font:inherit;font-size:12px;letter-spacing:.04em;
+    padding:7px 13px;border-radius:999px;cursor:pointer;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:5px;
+    transition:background .2s,border-color .2s;
+  }
+  .letter-btn:hover{background:rgba(255,214,160,.18);border-color:rgba(255,207,138,.48)}
+  .letter-btn.primary{
+    background:linear-gradient(135deg,#ffd79a,#ffab5e);color:#2a1708;
+    border-color:transparent;font-weight:600;
+  }
+  .letter-frame-wrap{position:relative;flex:1;min-height:0;background:#07080e}
+  .letter-frame{
+    width:100%;height:100%;border:0;display:block;background:#07080e;
+  }
+  .letter-loading{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;
+    align-items:center;justify-content:center;pointer-events:none;
+    background:#07080e;color:#ffe4bd;font-size:13px;letter-spacing:.08em;
+    transition:opacity .45s ease;
+  }
+  .letter-loading.hide{opacity:0}
+  .letter-loading .ring{
+    width:30px;height:30px;border-radius:50%;
+    border:2px solid rgba(255,207,138,.18);border-top-color:#ffcf8a;
+    animation:spin 1s linear infinite;
+  }
+
+  @media (max-width:640px){
+    .mailbox-scene.opened .mb-stage{transform:scale(.68);margin:-30px 0 -24px}
+    .env-tray{grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:12px}
+    .env-card{min-height:148px}
+    .env-body{padding:76px 12px 12px}
+    .env-title{font-size:14px}
+    .letter-bar{padding:0 10px;height:50px}
+    .letter-btn{padding:6px 10px;font-size:11.5px}
+    .letter-bar-mid{font-size:12px}
+  }
+
   /* ---------- 启动遮罩 ---------- */
   .boot{
     position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;gap:14px;
@@ -702,13 +1104,74 @@
   </div>
 </div>
 
-<!-- 吹灭蜡烛后：祝福卡片 -->
+<!-- 吹灭蜡烛后：愿望收到过渡卡片 -->
 <div class="gift-card" id="gift-card">
   <div class="gift-kicker">✦ Wish Received ✦</div>
-  <p class="gift-note">愿望已收到 ✨ 正在为你开启专属信件…</p>
+  <p class="gift-note" id="gift-note">愿望已收到 ✨ 你的 21 岁星光信箱已送达…</p>
   <div class="gift-track"><i id="gift-bar"></i></div>
-  <button class="gift-btn" id="gift-open">立即打开贺卡 ✉️</button>
-  <div class="gift-sub" id="gift-sub">若未自动跳转，请点击上方按钮</div>
+  <button class="gift-btn" id="gift-open">前往生日信箱 📬</button>
+  <div class="gift-sub" id="gift-sub">即将自动打开信箱，也可直接点击上方按钮</div>
+</div>
+
+<!-- 美式路边星光信箱：打开信箱门 → 看到大家的火漆信封 → 点击拆信 -->
+<div class="mailbox-scene" id="mailbox-scene" aria-hidden="true">
+  <div class="mb-header">
+    <div class="mb-kicker">✦ 21st Birthday Postbox ✦</div>
+    <h2 class="mb-title" id="mb-title">你有一份专属生日来信</h2>
+    <div class="mb-meta">
+      <span id="mb-subtitle">红旗已竖起 · 点击信箱取出大家的祝福</span>
+      <span class="mb-count" id="mb-count">0 / 4 已拆封</span>
+    </div>
+  </div>
+
+  <div class="mb-stage">
+    <div class="mb-halo"></div>
+    <button class="mb-click-zone" id="mb-door-btn" aria-label="打开生日信箱">
+      <div class="mb-post"></div>
+      <div class="mb-shell"></div>
+      <div class="mb-flag" aria-hidden="true">
+        <div class="mb-flag-pole"></div>
+        <div class="mb-flag-head"></div>
+        <div class="mb-flag-pivot"></div>
+      </div>
+      <div class="mb-cavity" aria-hidden="true">
+        <div class="mb-peek"><i></i><i></i><i></i></div>
+      </div>
+      <div class="mb-door">
+        <div class="mb-handle"></div>
+        <div class="mb-plate">No.21 POST</div>
+        <div class="mb-door-sub">Birthday Mail</div>
+      </div>
+    </button>
+    <button class="mb-open-cta" id="mb-open-cta">📬 打开信箱取出信件</button>
+  </div>
+
+  <div class="env-tray" id="env-tray" role="list"></div>
+
+  <div class="mb-actions">
+    <button class="btn" id="mb-toggle-door">合上信箱门</button>
+    <button class="btn ghost" id="mb-replay">回到星光蛋糕</button>
+  </div>
+</div>
+
+<!-- 全屏无缝 3D 贺卡阅读浮层 -->
+<div class="letter-modal" id="letter-modal" aria-hidden="true">
+  <div class="letter-bar">
+    <button class="letter-btn primary" id="letter-back">← 放回信箱</button>
+    <div class="letter-bar-mid" id="letter-bar-title">From 小林 · 致 21 岁的你</div>
+    <div class="letter-bar-right">
+      <button class="letter-btn" id="letter-prev" title="上一封">‹ 上一封</button>
+      <button class="letter-btn" id="letter-next" title="下一封">下一封 ›</button>
+      <a class="letter-btn" id="letter-ext" target="_blank" rel="noopener" title="在新标签页打开">↗</a>
+    </div>
+  </div>
+  <div class="letter-frame-wrap">
+    <iframe class="letter-frame" id="letter-frame" title="3D 生日贺卡" allow="autoplay; accelerometer; gyroscope; magnetometer"></iframe>
+    <div class="letter-loading" id="letter-loading">
+      <div class="ring"></div>
+      <span>正在拆开火漆信封…</span>
+    </div>
+  </div>
 </div>
 
 <div class="gift-mask" id="gift-mask"></div>
@@ -755,9 +1218,51 @@ const SITE_BRAND = {
 };
 
 /* ============================================================================
-   ★★★  贺卡地址：吹灭蜡烛后跳转到这里  ★★★
+   ★★★  贺卡配置：吹灭蜡烛后打开美式信箱，展示这里的所有信封  ★★★
+   想增加 / 减少同学的信件，直接在 MAILBOX_LETTERS 里增删对象即可：
+   - from: 寄信人署名
+   - title: 信封封面标题
+   - note: 一句简短寄语（显示在信封正面）
+   - sealColor: 火漆颜色（HEX）
+   - paper: 信纸配色，可选 "cream" / "champagne" / "blush" / "midnight"
+   - url: 对应的 3D 生日贺卡链接
    ========================================================================== */
 const CARD_URL = "https://linjueze.github.io/3d-birthday-cards/letter/?c=z.RcxBaoNAAIXhq6Rv_YQZZ3R0ll31DpLFVE0iMUaMbQmlIGmgBHqEQHe9QA_gYUokxygJhi4_3s97xTOsJFpYpK7Kyrws5ovWS90yB1HD4sW1eZOuy3UDYgaLTd4UMxANLMqiArGCxYOr6-3kvmjaRea2d5Nh3w-HbjgeTv37sO9P37vh-HXuPs8fP7_dDsQGFosnV81BPMLCF77xhPSEBLGExQpEBotL28ImSUhfCRojKIWYMokYakMVx6MVTaho_Gh0QK1DBvq2G_paUMtgtJRUWlBKxeji-Pr932uaUFNq_-rp2x8";
+
+const MAILBOX_LETTERS = [
+  {
+    from: "小林",
+    title: "致 21 岁的你",
+    note: "愿这一岁的每一天都闪闪发光",
+    sealColor: "#c9384a",
+    paper: "cream",
+    url: CARD_URL
+  },
+  {
+    from: "好友 A（可替换为同学名）",
+    title: "21 岁生日快乐",
+    note: "替换成这位朋友生成的 3D 贺卡链接",
+    sealColor: "#d68c3a",
+    paper: "champagne",
+    url: CARD_URL
+  },
+  {
+    from: "好友 B（可替换为同学名）",
+    title: "一起走过的时光",
+    note: "替换成这位朋友生成的 3D 贺卡链接",
+    sealColor: "#cf567d",
+    paper: "blush",
+    url: CARD_URL
+  },
+  {
+    from: "好友 C（可替换为同学名）",
+    title: "写给未来的小约定",
+    note: "有几位同学就复制几行，自动排版",
+    sealColor: "#368a6a",
+    paper: "midnight",
+    url: CARD_URL
+  }
+];
 
 /* ============================================================================
    ★★★  环绕照片：换成自己的图片即可（url 留空或加载失败自动降级为暖色卡片） ★★★
@@ -2512,7 +3017,13 @@ const SoundEngine = (() => {
       if (!canSfx()) return;
       playBreath(0.65, 680, 0.16);
       arpeggio([N.F4, N.C5, N.F5, N.A5, N.C6], 0.09, 0.22, 1.7);
-    }
+    },
+    sfxMailboxOpen: () => {
+      if (!canSfx()) return;
+      playBreath(0.16, 1200, 0.07);
+      arpeggio([N.F4, N.A4, N.C5, N.F5, N.A5], 0.065, 0.2, 1.15);
+    },
+    sfxEnvelope: () => arpeggio([N.C5, N.F5, N.A5, N.C6], 0.055, 0.16, 0.75)
   };
 })();
 
@@ -2617,9 +3128,10 @@ canvas.addEventListener('wheel', e => {
   state.distTarget = clamp(state.distTarget * (1 + Math.sign(e.deltaY) * 0.085), 3.4, 9.6);
 }, { passive: false });
 
-// Esc 退出照片特写 / Shift+D 切换左下角 FPS 调试显示
+// Esc 退出贺卡阅读 / 照片特写 / 折叠菜单；Shift+D 切换左下角 FPS 调试显示
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (letterModalEl.classList.contains('show')) { closeLetterModal(); return; }
     if (focusedCard) focusedCard = null;
     if (sceneToolsEl.classList.contains('open')) {
       sceneToolsEl.classList.remove('open');
@@ -3458,8 +3970,154 @@ function blowOut(source) {
 }
 
 const giftTimers = [];
+const mailboxSceneEl = $('mailbox-scene');
+const mbTitleEl = $('mb-title');
+const mbSubtitleEl = $('mb-subtitle');
+const mbCountEl = $('mb-count');
+const mbDoorBtn = $('mb-door-btn');
+const mbOpenCta = $('mb-open-cta');
+const mbToggleDoorBtn = $('mb-toggle-door');
+const mbReplayBtn = $('mb-replay');
+const envTrayEl = $('env-tray');
+const letterModalEl = $('letter-modal');
+const letterBarTitleEl = $('letter-bar-title');
+const letterFrameEl = $('letter-frame');
+const letterLoadingEl = $('letter-loading');
+const letterBackBtn = $('letter-back');
+const letterPrevBtn = $('letter-prev');
+const letterNextBtn = $('letter-next');
+const letterExtEl = $('letter-ext');
+
+const MAILBOX_STORAGE_KEY = 'birthday_mailbox_read_v1';
+const openedLetters = new Set();
+try {
+  const saved = JSON.parse(sessionStorage.getItem(MAILBOX_STORAGE_KEY) || '[]');
+  if (Array.isArray(saved)) saved.forEach(i => openedLetters.add(i));
+} catch (_) {}
+
+let mailboxOpened = false;
+let currentLetterIdx = -1;
+
+function saveOpenedLetters() {
+  try {
+    sessionStorage.setItem(MAILBOX_STORAGE_KEY, JSON.stringify([...openedLetters]));
+  } catch (_) {}
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
+
+function syncMailboxMeta() {
+  const total = MAILBOX_LETTERS.length;
+  const done = openedLetters.size;
+  mbCountEl.textContent = `${done} / ${total} 已拆封`;
+  if (!mailboxOpened) {
+    mbTitleEl.textContent = '你有一份专属生日来信';
+    mbSubtitleEl.textContent = `红旗已竖起 · 信箱里有 ${total} 封生日信封待取出`;
+  } else if (done >= total && total > 0) {
+    mbTitleEl.textContent = '全部生日来信已拆完 · 21 岁生日快乐 ✨';
+    mbSubtitleEl.textContent = '随时可以再次点开任意一封重温祝福';
+  } else {
+    mbTitleEl.textContent = '挑一封火漆信封拆开吧';
+    mbSubtitleEl.textContent = '点击任意信封查看对应的 3D 立体生日贺卡';
+  }
+  mbToggleDoorBtn.textContent = mailboxOpened ? '合上信箱门' : '打开信箱门';
+}
+
+function renderEnvelopes() {
+  envTrayEl.innerHTML = MAILBOX_LETTERS.map((item, i) => {
+    const read = openedLetters.has(i);
+    const seal = item.sealColor || '#c9384a';
+    const paper = item.paper || 'cream';
+    return `<button class="env-card${read ? ' read' : ''}" data-idx="${i}" data-paper="${escapeHtml(paper)}" role="listitem">
+      <div class="env-flap"></div>
+      <div class="env-seal" style="--seal:${escapeHtml(seal)}">21</div>
+      <span class="env-badge">${read ? '已拆封 ✓' : '未拆封'}</span>
+      <div class="env-body">
+        <span class="env-from">FROM ${escapeHtml(item.from)}</span>
+        <span class="env-title">${escapeHtml(item.title)}</span>
+        ${item.note ? `<span class="env-note">${escapeHtml(item.note)}</span>` : ''}
+      </div>
+    </button>`;
+  }).join('');
+  syncMailboxMeta();
+}
+
+function showMailbox() {
+  giftTimers.forEach(clearTimeout);
+  giftTimers.length = 0;
+  giftCardEl.classList.remove('show');
+  giftMaskEl.classList.remove('show');
+  renderEnvelopes();
+  mailboxSceneEl.classList.add('show');
+  mailboxSceneEl.setAttribute('aria-hidden', 'false');
+}
+
+function setMailboxOpen(open) {
+  mailboxOpened = !!open;
+  mailboxSceneEl.classList.toggle('opened', mailboxOpened);
+  syncMailboxMeta();
+  if (mailboxOpened) SoundEngine.sfxMailboxOpen();
+}
+
+function openLetterAt(idx) {
+  const total = MAILBOX_LETTERS.length;
+  if (!total) return;
+  const targetIdx = ((idx % total) + total) % total;
+  const item = MAILBOX_LETTERS[targetIdx];
+  currentLetterIdx = targetIdx;
+  openedLetters.add(targetIdx);
+  saveOpenedLetters();
+  renderEnvelopes();
+
+  SoundEngine.sfxEnvelope();
+  letterBarTitleEl.innerHTML = `From ${escapeHtml(item.from)} · ${escapeHtml(item.title)}<small>${targetIdx + 1} / ${total}</small>`;
+  letterExtEl.href = item.url || CARD_URL;
+  letterPrevBtn.style.display = total > 1 ? '' : 'none';
+  letterNextBtn.style.display = total > 1 ? '' : 'none';
+
+  letterLoadingEl.classList.remove('hide');
+  letterFrameEl.src = item.url || CARD_URL;
+  letterModalEl.classList.add('show');
+  letterModalEl.setAttribute('aria-hidden', 'false');
+}
+
+function closeLetterModal() {
+  letterModalEl.classList.remove('show');
+  letterModalEl.setAttribute('aria-hidden', 'true');
+  setTimeout(() => {
+    if (!letterModalEl.classList.contains('show')) letterFrameEl.src = 'about:blank';
+  }, 460);
+}
+
+letterFrameEl.addEventListener('load', () => {
+  if (letterFrameEl.src && letterFrameEl.src !== 'about:blank') {
+    letterLoadingEl.classList.add('hide');
+  }
+});
+
+mbDoorBtn.addEventListener('click', () => setMailboxOpen(!mailboxOpened));
+mbOpenCta.addEventListener('click', () => setMailboxOpen(true));
+mbToggleDoorBtn.addEventListener('click', () => setMailboxOpen(!mailboxOpened));
+mbReplayBtn.addEventListener('click', () => location.href = location.pathname);
+
+envTrayEl.addEventListener('click', e => {
+  const card = e.target.closest('.env-card[data-idx]');
+  if (!card) return;
+  openLetterAt(Number(card.dataset.idx));
+});
+
+letterBackBtn.addEventListener('click', closeLetterModal);
+letterPrevBtn.addEventListener('click', () => openLetterAt(currentLetterIdx - 1));
+letterNextBtn.addEventListener('click', () => openLetterAt(currentLetterIdx + 1));
 
 function startGiftTransition() {
+  const n = MAILBOX_LETTERS.length;
+  const noteEl = $('gift-note');
+  if (noteEl) noteEl.textContent = `愿望已收到 ✨ 你有 ${n} 封 21 岁生日来信已送达信箱…`;
   requestAnimationFrame(() => { giftCardEl.classList.add('show'); });
   requestAnimationFrame(() => {
     giftBarEl.style.transition = `width ${TRANSITION.hold}ms linear`;
@@ -3467,20 +4125,16 @@ function startGiftTransition() {
   });
 
   giftTimers.push(setTimeout(() => {
-    giftMaskEl.classList.add('show');
-    giftTimers.push(setTimeout(goToCard, TRANSITION.fade + TRANSITION.navDelay));
+    showMailbox();
   }, TRANSITION.hold));
 }
 
 function goToCard() {
-  giftTimers.forEach(clearTimeout);
-  giftTimers.length = 0;
-  window.location.href = CARD_URL;
+  showMailbox();
 }
 
 $('gift-open').addEventListener('click', () => {
-  giftMaskEl.classList.add('show');
-  setTimeout(goToCard, 260);
+  showMailbox();
 });
 
 /* ---------- 13.1 步骤条 + 动作面板 ---------- */
@@ -3922,8 +4576,9 @@ window.addEventListener('pointerdown', () => {
 
 window.__cakeDebug = {
   ritual, state, gesture, renderer, camera, analyzeHand, onHandResults,
-  SITE_BRAND, CARD_URL, MEMORY_PHOTOS, photoGroup, photos, SoundEngine,
+  SITE_BRAND, CARD_URL, MAILBOX_LETTERS, MEMORY_PHOTOS, photoGroup, photos, SoundEngine,
   enterExperience, igniteCandle, age21Morph, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
+  showMailbox, setMailboxOpen, openLetterAt, closeLetterModal,
   enableMic, detectBlow, classifyBlow, MIC,
   age21Targets, bouquetTargets, wishRings,
   focusCard: i => { focusedCard = (i === null || i === undefined) ? null : photos[i]; return focusedCard ? focusedCard.index : null; },
@@ -3931,6 +4586,13 @@ window.__cakeDebug = {
   micOn: () => micOn,
   micState: () => micOn ? { state: audioCtx?.state, rms: +MIC.rms.toFixed(4), flat: +MIC.flatness.toFixed(3), low: +MIC.lowRatio.toFixed(3), level: +MIC.level.toFixed(3) } : null
 };
+
+// 支持 URL 参数 ?mailbox=1 快速直达信箱（方便调试与预览多封信件效果）
+if (new URLSearchParams(location.search).has('mailbox')) {
+  enterExperience();
+  document.body.classList.add('celebrating');
+  showMailbox();
+}
 
 window.__cakeReady = true;
 requestAnimationFrame(() => {
