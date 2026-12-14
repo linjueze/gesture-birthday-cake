@@ -125,6 +125,34 @@ function planet() {
     'planet',
   )
 }
+// A string of warm lights frames the map without crossing the header controls.
+function garland(side) {
+  const wire = p('M-16 12 Q100 118 252 -18', 'none', 2, '#cfa07d')
+  const drops = Array.from({ length: 11 }, (_, i) => {
+    const t = (i + 1) / 12
+    const x = -16 * (1 - t) ** 2 + 200 * t * (1 - t) + 252 * t * t
+    const y = 12 * (1 - t) ** 2 + 236 * t * (1 - t) - 18 * t * t
+    const color = ['#ffb6ac', '#ffdd7c', '#8fe9e0'][i % 3]
+    return g(
+      x,
+      y,
+      1,
+      i % 4 === 1
+        ? p('M0 0V21', 'none', 1.7, '#e3c390') + star(0, 24, 0.62, color, i % 2 ? 10 : -8)
+        : e(0, 2, 4, 5, color, 1.2),
+    )
+  }).join('')
+  return svg(wire + drops + star(251, -17, 0.63, '#ffd48b', 12), '0 0 244 110', 'garland ' + side)
+}
+function trail() {
+  const dots = Array.from({ length: 44 }, (_, i) => {
+    const u = i / 43
+    const x = 195 * u,
+      y = 42 + 18 * Math.sin(u * Math.PI * 2.2) + 26 * u
+    return i % 10 === 0 ? twinkle(x, y, 0.44, '#fff0bd') : e(x, y, 1.15, 1.15, '#ffdc95')
+  }).join('')
+  return svg(dots + g(190, 73, 0.7, heart(0, 0, 1, '#ffa7b6'), 19), '0 0 206 100', 'stitch')
+}
 export function nightSky() {
   let seed = 156
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -142,6 +170,9 @@ export function nightSky() {
   return (
     dots +
     landscape() +
+    garland('left') +
+    garland('right') +
+    trail() +
     planet() +
     svg(moon, '-48 -48 100 96', 'moon') +
     '<b class="meteor"></b><b class="meteor second"></b>'

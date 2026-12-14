@@ -1,3 +1,4 @@
+import { bakery } from './scenery.js'
 import { game, clamp, rand, sparkle } from './engine.js'
 import { berry, donut, face, gift, rect, e, p, star, shine } from '../components/art.js'
 
@@ -58,6 +59,9 @@ function setup(s) {
     inside = false,
     showCombo = 0,
     burstCombo = 0
+  const counter = bakery(s)
+  let lastSlice = -1
+  let cutDirection = null
   const box = { x: w / 2, y: h / 2 }
   function spawn(t) {
     const count = batch % 3 === 0 ? 3 : 2
@@ -82,6 +86,7 @@ function setup(s) {
   }
   function down(point) {
     last = point
+    cutDirection = null
     trail = []
     combo = 0
     inside = false
@@ -93,11 +98,20 @@ function setup(s) {
     if (Math.hypot(point.x - last.x, point.y - last.y) < 3) return
     if (started) {
       const intersects = distance(last, point, box) < 95
-      if (intersects && !inside && t - lastCut > 0.095) {
+      const dx = point.x - last.x,
+        dy = point.y - last.y
+      const reverse = cutDirection && dx * cutDirection.x + dy * cutDirection.y < 0
+      if (
+        intersects &&
+        (!inside || reverse || !cutDirection) &&
+        t - lastCut > 0.095 &&
+        Math.hypot(dx, dy) > 3
+      ) {
+        cutDirection = { x: dx, y: dy }
         opened++
         lastCut = t
-        audio.play('slice')
-        s.burst(point.x, point.y)
+        audio.play('slice', 1 + opened * 0.1)
+        s.burst(clamp(point.x, box.x - 64, box.x + 64), clamp(point.y, box.y - 60, box.y + 60))
         if (opened >= 5) {
           s.burst(box.x, box.y, '#ff7eab', 85)
           audio.play('boom')
@@ -118,7 +132,20 @@ function setup(s) {
           s.float('−2', o.x, o.y, '#ff7196')
           continue
         }
-        for (const side of [-1, 1]) flying.push({ ...o, side, vy: -155, vx: side * 130 })
+        // Split along the actual swipe and send each half away from that cut.
+        const normal = Math.atan2(point.y - last.y, point.x - last.x) + Math.PI / 2
+        for (const side of [-1, 1])
+          flying.push({
+            ...o,
+            side,
+            normal,
+            at: t,
+            vx: o.vx * 0.34 + side * 165 * Math.cos(normal),
+            vy: -145 + side * 165 * Math.sin(normal),
+            rotation: o.rot * Math.sin(t * 3) * 0.6,
+          })
+        if (t - lastSlice > 0.55) combo = 0
+        lastSlice = t
         combo++
         cut++
         score += combo >= 3 ? 3 : 1
@@ -126,7 +153,7 @@ function setup(s) {
           showCombo = t + 0.67
           burstCombo = combo
           audio.play('combo')
-        } else audio.play('slice')
+        } else audio.play('slice', 1 + 0.12 * combo)
         if (cut === 21) {
           started = t
           flying = []
@@ -138,18 +165,10 @@ function setup(s) {
     last = point
   }
   function frame(dt, t) {
-    s.bg('#212447', '#453456')
-    for (let x = 0; x < w; x += 82) {
-      s.box(x, 0, 3, h, '#0b12244d')
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath()
-        ctx.moveTo(x + 12 + i * 21, 0)
-        ctx.bezierCurveTo(x + i * 21, h * 0.45, x + 25 + i * 21, h * 0.56, x + 16 + i * 21, h)
-        ctx.lineWidth = 2
-        ctx.strokeStyle = '#d2b2f10d'
-        ctx.stroke()
-      }
-    }
+    s.bg('#242044', '#3c305d')
+    ctx.globalAlpha = 0.72
+    counter()
+    ctx.globalAlpha = 1
     if (flash > t) s.box(0, 0, w, h, '#ff446952')
     if (!started && t >= next) spawn(t)
     for (const o of flying) {
@@ -158,32 +177,52 @@ function setup(s) {
       o.x += o.vx * dt
       ctx.save()
       ctx.translate(o.x, o.y)
-      ctx.rotate(o.side ? o.vx * t * 0.024 : o.rot * Math.sin(t * 3) * 0.6)
       if (o.side) {
+        ctx.rotate(o.normal + (t - o.at) * o.side * 3.8)
         ctx.beginPath()
-        ctx.rect(o.side < 0 ? -70 : 0, -70, 70, 140)
+        ctx.rect(o.side < 0 ? -76 : 0, -80, 76, 160)
         ctx.clip()
+        ctx.rotate(o.rotation - o.normal)
+      } else {
+        ctx.rotate(o.rot * Math.sin(t * 3) * 0.6)
+        if (o.type === 6) sprite(sparkle, 25, -42, 52 + Math.sin(t * 24) * 18)
+        else s.glow(0, 0, 76, colors[o.type], 0.46)
       }
-      sprite(sweets[o.type], 0, 0, 129)
+      sprite(sweets[o.type], 0, 0, 136)
       ctx.restore()
     }
     flying = flying.filter((o) => o.y < h + 90)
-    text('得分 ' + score, 72, 32, 20)
+    s.box(18, 14, 106, 37, '#392444', 19, '#ffbc99', 2)
+    text('得分 ' + score, 71, 33, 19)
+    s.box(w - 142, 14, 124, 37, '#392444', 19, '#ffbc99', 2)
+    sprite(present, w - 119, 31, 48)
+    s.box(w - 96, 28, 65, 10, '#745070')
+    s.box(w - 96, 28, (65 * cut) / 21, 10, '#ff9eac')
     if (showCombo > t) text('COMBO ×' + burstCombo + '!', w / 2, 90, 41, '#ffdb71')
     if (started && !s.done) {
       const elapsed = t - started
       box.y = h * 0.54 + h * 0.57 * (1 - clamp(elapsed / 0.65, 0, 1)) ** 2
-      if (elapsed > 4) {
+      if (elapsed > 4.65) {
         s.fail()
         s.float('再试一次！', w / 2, h * 0.39)
         started = t
         opened = 0
       }
       text('疯狂划开礼盒！', w / 2, h * 0.19, 30, '#ffdb67')
+      s.glow(box.x, box.y, 190, '#ffb058', 0.6)
+      for (let i = 0; i < 12; i++)
+        sprite(
+          sparkle,
+          box.x + Math.cos((i * Math.PI) / 6 + t) * 133,
+          box.y + Math.sin((i * Math.PI) / 6 + t) * 116,
+          40 + (i % 2) * 21,
+        )
       sprite(present, box.x, box.y, t - lastCut < 0.13 ? 275 : 320, Math.sin(t * 6) * 0.1)
-      text(opened + ' / 5 刀   ·   ' + Math.max(0, 4 - elapsed).toFixed(1) + 's', w / 2, h * 0.85, 22)
+      for (let i = 0; i < 5; i++)
+        s.box(w / 2 - 77 + i * 32, h * 0.755, 26, 8, i < opened ? '#ffcd58' : '#644c70', 4, '#fff9db', 1.5)
+      text(opened + ' / 5 刀   ·   ' + clamp(4.65 - elapsed, 0, 4).toFixed(1) + 's', w / 2, h * 0.85, 22)
     }
-    trail = trail.filter((a) => a.t > t - 0.22)
+    trail = trail.filter((a) => a.t > t - 0.24).slice(-26)
     ctx.save()
     ctx.lineCap = 'round'
     ctx.shadowBlur = 14
@@ -200,7 +239,10 @@ function setup(s) {
       ctx.strokeStyle = grad
       ctx.lineWidth = (12 * i) / trail.length
       ctx.stroke()
-      sprite(sparkle, b.x, b.y, 52)
+      ctx.lineWidth *= 0.36
+      ctx.strokeStyle = '#fffcde'
+      ctx.stroke()
+      if (i % 3 === 0 || i === trail.length - 1) sprite(sparkle, b.x, b.y, (68 * i) / trail.length)
     }
     ctx.restore()
     return cut + ' / 21'

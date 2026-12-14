@@ -1,4 +1,5 @@
-import { game, clamp, heartArt, starArt } from './engine.js'
+import { cosmos, saturn, pinkMoon } from './scenery.js'
+import { game, clamp, heartArt, starArt, sparkle } from './engine.js'
 import { jet, face, rect, p, crown, star, shine, e, g, berry } from '../components/art.js'
 
 const candle =
@@ -31,6 +32,7 @@ const upgrades = ['W', 'ϟ', '盾']
 const maxHp = 212
 function setup(s) {
   const { w, h, keys, audio, sprite, text, box, ctx } = s
+  const space = cosmos(s)
   const player = { x: w / 2, y: h - 72 }
   let target = { ...player },
     hp = 5,
@@ -49,6 +51,8 @@ function setup(s) {
     health = maxHp,
     stars = 0,
     laser = 0
+  let impact = -1
+  const wakes = []
   const king = { x: w / 2, y: -100 }
   const near = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) < r
   function hurt(t) {
@@ -56,6 +60,8 @@ function setup(s) {
     safe = t + 1.5
     if (shield) {
       shield = false
+      s.halo(player.x, player.y, 87, '#75fff1')
+      s.float('护盾抵挡', player.x, player.y - 40, '#91fff1')
       audio.play('pickup')
       return
     }
@@ -71,10 +77,31 @@ function setup(s) {
       })
   }
   function aim(pt) {
-    target = pt
+    target = { x: pt.x, y: pt.y - (s.mobile ? 46 : 0) }
   }
   function frame(dt, t) {
-    s.bg('#121943', '#4b3972', t * 58)
+    s.bg('#101639', '#27255a', t * 58)
+    ctx.globalAlpha = 0.78
+    space()
+    ctx.globalAlpha = 0.52
+    sprite(saturn, w * 0.13, ((t * 22 + 236) % (h + 280)) - 135, 240, -0.38 + t * 0.03)
+    sprite(pinkMoon, w * 0.96, ((t * 18 + h * 0.84) % (h + 240)) - 82, 172)
+    ctx.globalAlpha = 1
+    for (let i = 0; i < 29; i++) {
+      const x = (i * 137) % w,
+        y = ((t * (75 + (i % 5) * 40) + i * 173) % (h + 25)) - 25
+      box(x, y, 1.6, 6 + (i % 4) * 3, '#d3ecff65')
+    }
+    if (!s.reduced) {
+      wakes.unshift({ x: player.x, y: player.y + 28, t })
+      while (wakes.length && t - wakes.at(-1).t > 0.28) wakes.pop()
+      for (const point of wakes) {
+        const age = (t - point.t) * 3.5
+        ctx.globalAlpha = (1 - age) * 0.5
+        box(point.x - 6 + age * 6, point.y + age * 69, 12 * (1 - age), 14, age < 0.45 ? '#fffaab' : '#ff7498')
+      }
+      ctx.globalAlpha = 1
+    }
     if (!s.done) {
       const dx =
         Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
@@ -130,13 +157,22 @@ function setup(s) {
       }
     }
     if (t >= 12 && !s.done) {
-      sprite(boss, king.x, king.y, 195, Math.sin(t * 3) * 0.08)
+      const warning = clamp(1 - (ring - t) / 0.55, 0, 1)
+      s.glow(king.x, king.y, 137, '#ff8f97', 0.36 + warning * 0.56)
+      if (warning > 0)
+        for (let j = 0; j < 16; j++) {
+          const theta = (j * Math.PI) / 8 + ring
+          sprite(sparkle, king.x + 100 * Math.cos(theta), king.y + 100 * Math.sin(theta), 58 * warning)
+        }
+      sprite(boss, king.x, king.y, 195 + Math.max(0, 1 - (t - impact) * 14) * 6, Math.sin(t * 3) * 0.08)
       if (near(king, player, 63)) hurt(t)
     }
     for (const b of bullets) {
       b.y -= dt * 625
       b.x += b.vx * dt
-      sprite(b.vx ? starArt : heartArt, b.x, b.y, 58)
+      s.glow(b.x, b.y, 18, b.vx ? '#ffdd91' : '#ff87b3', 0.67)
+      box(b.x - 2, b.y, 4, 18, b.vx ? '#ffdf817d' : '#ff99ac80')
+      sprite(b.vx ? starArt : heartArt, b.x, b.y, 62)
       const hit = enemies.find((m) => !m.dead && near(b, m, 34))
       if (hit) {
         hit.dead = true
@@ -146,6 +182,7 @@ function setup(s) {
         s.burst(hit.x, hit.y)
         if (dropped === 0 || stars % 2 === 0) drops.push({ x: hit.x, y: hit.y, type: dropped++ % 3 })
       } else if (t >= 12 && health > 0 && Math.abs(b.x - king.x) < 85 && Math.abs(b.y - king.y) < 71) {
+        impact = t
         health = Math.max(0, health - (b.vx ? 0.36 : 1.2))
         b.dead = true
         s.burst(b.x, b.y, '#ff97bb', 3)
@@ -162,6 +199,7 @@ function setup(s) {
     for (const d of drops) {
       d.y += dt * 130
       d.x += (player.x - d.x) * dt * 1.45
+      s.glow(d.x, d.y, 42, ['#ff79a7', '#ffd763', '#8afcff'][d.type])
       box(d.x - 17, d.y - 17, 34, 34, ['#fa879d', '#ffbc40', '#55d9e9'][d.type], 12, '#fff9c3')
       text(upgrades[d.type], d.x, d.y, 21)
       if (near(d, player, 40)) {
@@ -170,6 +208,7 @@ function setup(s) {
         if (d.type === 1) boost = t + 10
         if (d.type === 2) shield = true
         audio.play('pickup')
+        s.halo(player.x, player.y, 65, '#9efaff')
         s.float(['三向星光', '双倍射速', '星光护盾'][d.type], player.x, player.y - 43)
       }
     }
@@ -177,7 +216,8 @@ function setup(s) {
     for (const b of orbs) {
       b.x += b.dx * dt
       b.y += b.dy * dt
-      sprite(candy, b.x, b.y, 55, t * 2)
+      s.glow(b.x, b.y, 17, '#ff7f97')
+      sprite(candy, b.x, b.y, 59, t * 2)
       if (near(b, player, 17)) {
         hurt(t)
         b.dead = true
@@ -188,10 +228,37 @@ function setup(s) {
     if (t >= 12) {
       box(36, 21, w - 72, 17, '#443255', 9, '#ffdaa1')
       box(38, 23, ((w - 76) * health) / maxHp, 13, '#ff7b95')
-      text('BOSS', w / 2, 29, 16)
-    } else text('星光 ' + stars, w / 2, 32, 22)
+      for (let i = 1; i < 8; i++) box(36 + ((w - 72) * i) / 8, 23, 2, 13, '#7a304e7a')
+      text('蛋糕大王 · ' + Math.ceil((health * 100) / maxHp) + '%', w / 2, 29, 16)
+    } else {
+      box(13, 13, 105, 34, '#151537cf', 17, '#8177be', 2)
+      sprite(starArt, 35, 30, 78)
+      text('× ' + stars, 79, 31, 19)
+      if (t < 11) {
+        box(w - 123, 13, 110, 34, '#151537cf', 17, '#8177be', 2)
+        text('第 ' + wave + ' / 2 波', w - 68, 31, 17)
+      }
+    }
+    const abilities = [spread, boost > t, shield]
+    abilities.forEach((enabled, i) => {
+      if (!enabled) return
+      const x = 23 + i * 36
+      box(x - 14, h - 42, 28, 28, ['#cc577c', '#d89130', '#35b2c5'][i], 10, '#fffacf', 1.6)
+      text(upgrades[i], x, h - 28, 16)
+      if (i === 1) box(x - 12, h - 10, (24 * (boost - t)) / 10, 3, '#ffec95')
+    })
     ctx.globalAlpha = safe > t && Math.sin(t * 30) > 0 ? 0.45 : 1
-    if (shield) box(player.x - 44, player.y - 44, 88, 88, '#9efff222', 44, '#acfff9')
+    if (shield) {
+      box(player.x - 44, player.y - 44, 88, 88, '#9efff222', 44, '#acfff9')
+      for (let i = 0; i < 3; i++)
+        sprite(
+          sparkle,
+          player.x + 44 * Math.cos(t * 3 + i * 2.094),
+          player.y + 44 * Math.sin(t * 3 + i * 2.094),
+          43,
+        )
+    }
+    s.glow(player.x, player.y + 35, 33, '#ffcd60', 0.67)
     sprite(jet, player.x, player.y, 94, clamp((target.x - player.x) * 0.004, -0.3, 0.3))
     sprite(starArt, player.x, player.y + 42 + Math.sin(t * 34) * 4, 49, t * 5)
     if (s.done) {

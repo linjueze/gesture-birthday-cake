@@ -89,13 +89,16 @@ button:focus-visible {
   z-index: -1;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 76% 62% at 53% 91%, #45367699, transparent),
+    radial-gradient(ellipse 61% 48% at 30% 61%, #38449157, transparent),
+    radial-gradient(ellipse 76% 62% at 63% 88%, #744d9d66, transparent),
     linear-gradient(173deg, #0d1124, #191e3a 52%, #252654);
 }
 #sky i {
   position: absolute;
   aspect-ratio: 1;
   animation: blink 4s infinite alternate;
+}
+#sky i:not(:empty) {
   filter: drop-shadow(0 0 5px #ffce78a1);
 }
 #sky i:empty {
@@ -112,6 +115,48 @@ button:focus-visible {
     opacity: 0.93;
   }
 }
+.garland,
+.stitch {
+  position: absolute;
+  pointer-events: none;
+  width: min(19vw, 300px);
+  top: calc(var(--head) - 12px);
+  filter: drop-shadow(0 0 5px #ffb45077);
+}
+.garland.left {
+  left: -1%;
+}
+.garland.right {
+  right: -1%;
+  transform: scaleX(-1);
+}
+.stitch {
+  width: 14%;
+  top: auto;
+  bottom: 5%;
+  left: 21%;
+  transform: rotate(-18deg);
+  opacity: 0.8;
+}
+[data-screen='play'] .garland,
+[data-screen='play'] .stitch {
+  display: none;
+}
+@media (max-width: 720px) {
+  .garland {
+    top: calc(var(--head) - 13px);
+    width: 22vw;
+  }
+  .stitch {
+    display: none;
+  }
+}
+@media (max-height: 650px) {
+  .garland,
+  .stitch {
+    display: none;
+  }
+}
 .horizon {
   position: absolute;
   bottom: -3px;
@@ -125,7 +170,7 @@ button:focus-visible {
 .moon {
   width: clamp(62px, 7vw, 120px);
   right: 7%;
-  top: 17%;
+  top: 20%;
   transform: rotate(14deg);
   filter: drop-shadow(0 0 24px #ffcf6644);
 }
@@ -153,7 +198,26 @@ button:focus-visible {
   border-radius: 50%;
   box-shadow: 0 0 8px 2px #ffd285;
 }
+.meteor {
+  animation: shoot 7s ease-in-out infinite both;
+}
+@keyframes shoot {
+  0%,
+  70% {
+    opacity: 0;
+    translate: 27px -14px;
+  }
+  75%,
+  86% {
+    opacity: 0.93;
+  }
+  100% {
+    opacity: 0;
+    translate: -89px 44px;
+  }
+}
 .meteor.second {
+  animation-delay: -3.5s;
   left: 76%;
   top: 33%;
   width: 6%;
@@ -322,6 +386,37 @@ main {
 .level:nth-of-type(odd) {
   translate: 0 min(6.7vw, 10.6vh);
 }
+.level:focus-visible,
+.letter:focus-visible {
+  border-radius: 28px;
+}
+.level::before,
+.letter::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -10% -6% 10%;
+  background: radial-gradient(ellipse closest-side, var(--accent), transparent);
+  opacity: 0.2;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.level:hover::before,
+.letter:hover::before {
+  opacity: 0.38;
+}
+.level,
+.letter {
+  isolation: isolate;
+}
+.route {
+  animation: drift 9s linear infinite;
+}
+@keyframes drift {
+  to {
+    stroke-dashoffset: -90;
+  }
+}
 .island {
   width: 91%;
   filter: drop-shadow(0 8px 1px #0a071f45);
@@ -472,6 +567,39 @@ dialog button:first-child:not(:only-child) {
     transform: scale(0.45);
   }
 }
+.ribbon {
+  width: max-content;
+  margin: -54px auto 20px;
+  padding: 8px 24px;
+  border: 3px solid var(--ink);
+  background: var(--accent);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 3px #ffffff9e,
+    0 3px #9f5e65;
+}
+.sunburst {
+  position: relative;
+  isolation: isolate;
+}
+.sunburst::before {
+  content: '';
+  width: 240px;
+  aspect-ratio: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  background: repeating-conic-gradient(#ffb5387d 0 8deg, transparent 8deg 20deg);
+  mask-image: radial-gradient(closest-side, black, transparent);
+  z-index: -1;
+  animation: spin 14s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
 .prize svg {
   width: 170px;
   margin: 20px auto;
@@ -516,6 +644,26 @@ dialog button:first-child:not(:only-child) {
 .letter span {
   color: #d7d1e8;
   font-size: 15px;
+}
+.letter::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 58%;
+  left: 5%;
+  right: 5%;
+  height: 10%;
+  border-radius: 50%;
+  box-shadow:
+    0 4px 0 #987290,
+    0 9px 0 #514975,
+    0 10px 0 #efc586,
+    0 15px 14px #07082777;
+  background: linear-gradient(90deg, #ecbd93, var(--accent), #ecbd93);
+  z-index: -1;
+}
+.letter b {
+  margin-top: 30px;
 }
 .letter > .envelope {
   filter: drop-shadow(0 9px 0 #110a284a);
@@ -606,21 +754,60 @@ dialog button:first-child:not(:only-child) {
 }
 .game-title {
   width: 100%;
-  max-width: max(630px, var(--board-width, 100%));
+  max-width: max(550px, var(--board-width, 100%));
   justify-content: space-between;
   position: relative;
 }
+.play-tools,
 .game h1 {
-  font-size: clamp(18px, 2.3vw, 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pause-game {
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 50%;
+  background: #30365b;
+  border: 2px solid #777a9c;
+  box-shadow: 0 3px #0a0d23;
+}
+.pause-game:hover {
+  background: #494a72;
+}
+.pause-game:disabled {
+  opacity: 0.55;
+}
+.game h1 svg {
+  width: 1.68em;
+  rotate: -9deg;
+}
+.game h1 {
+  color: var(--milk);
+  text-shadow:
+    0 3px #78475e,
+    0 5px #2b193e;
+  font-size: clamp(18px, 2.2vw, 30px);
   position: absolute;
   left: 50%;
   translate: -50%;
 }
 output {
-  color: var(--gold);
+  padding: 7px 15px;
+  background: #191b37c9;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 58%, transparent);
+  border-radius: 24px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
   font-size: 18px;
 }
+.shooter output {
+  color: #ff8eaa;
+  letter-spacing: 2px;
+}
 .hint {
+  color: #e8e4f8;
   font-size: 15px;
   margin: 14px auto 16px;
   gap: 7px;
@@ -634,10 +821,17 @@ output {
   position: relative;
   max-width: 100%;
   background: #1b2248;
-  border: 3px solid #ecc99c;
+  border: 3px solid #ffe5b1;
   border-radius: 26px;
-  box-shadow: 0 8px 0 #100e25;
+  box-shadow:
+    0 0 0 3px #50334f,
+    0 0 0 5px color-mix(in srgb, var(--accent) 65%, #25244f),
+    0 10px 0 #14122f,
+    0 16px 30px #09081d77;
   overflow: hidden;
+}
+.board:has(.pause:not([hidden])) canvas {
+  filter: brightness(0.55) blur(3px);
 }
 .board canvas {
   display: block;
@@ -653,6 +847,16 @@ output {
   transform: translate(-50%, -50%);
   width: min(90%, 340px);
   padding: 24px 12px;
+}
+.retry {
+  padding: 28px;
+  line-height: 1.6;
+}
+.retry button {
+  margin: 20px auto 0;
+}
+.pause button:last-child:not(:only-child) {
+  background: #fff8e8;
 }
 .pause p {
   margin-bottom: 16px;
@@ -681,12 +885,32 @@ output {
   grid-template-rows: repeat(3, 42px);
   gap: 3px;
 }
+.dpad {
+  position: relative;
+}
+.dpad:after {
+  content: '✦';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  font-size: 28px;
+  color: var(--accent);
+  text-shadow: 0 0 13px #8deecd;
+  pointer-events: none;
+}
 .dpad button {
   border: 2px solid #ffe5ad;
-  background: #514673;
+  background: linear-gradient(#71659b, #453b68);
+  touch-action: none;
   border-radius: 16px;
   box-shadow: 0 3px 0 #140f29;
   font-size: 24px;
+}
+.dpad button:active {
+  background: #9eeacb;
+  color: #393150;
+  box-shadow: 0 0 21px #8affee99;
 }
 .dpad button:first-child {
   grid-column: 2;
@@ -878,6 +1102,36 @@ output {
   .game {
     margin: auto;
   }
+  .back span {
+    display: none;
+  }
+  .game h1 {
+    gap: 2px;
+    font-size: 16px;
+  }
+  .play-tools {
+    gap: 5px;
+  }
+  .pause-game,
+  .back {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+  }
+  .shooter output {
+    letter-spacing: 0;
+  }
+  .game h1 {
+    text-shadow:
+      0 1px #78475e,
+      0 3px #2b193e;
+  }
+  .letter::after {
+    top: 56%;
+  }
+  .letter b {
+    margin-top: 18px;
+  }
   .back {
     padding: 8px 9px;
     gap: 2px;
@@ -887,7 +1141,8 @@ output {
     width: 16px;
   }
   output {
-    font-size: 13px;
+    padding: 6px 7px;
+    font-size: 12px;
     max-width: 31%;
     text-align: right;
   }
@@ -902,6 +1157,10 @@ output {
   }
   .board {
     border-radius: 18px;
+  }
+  .pause button {
+    padding: 10px 13px;
+    margin-inline: 4px;
   }
   .skip {
     bottom: 2px;
@@ -922,9 +1181,16 @@ output {
     position: static;
     transform: none;
   }
+  .game h1 svg {
+    display: none;
+  }
   .game h1 {
-    font-size: 16px;
-    left: 46%;
+    font-size: 15px;
+    left: 48%;
+  }
+  output {
+    padding: 5px;
+    font-size: 11px;
   }
 }
 @media (max-height: 500px) and (min-width: 721px) {

@@ -20,7 +20,7 @@ export function game(setup, dimensions) {
     dispose?.()
     dispose = null
   }
-  function mount(container, canvas, { onWin, onProgress, audio }) {
+  function mount(container, canvas, { onWin, onProgress, onRestart, audio }) {
     unmount()
     const mobile = innerWidth < 660
     const [w, h] = dimensions?.(mobile) || (mobile ? [460, 590] : [880, 500])
@@ -38,6 +38,29 @@ export function game(setup, dimensions) {
     const blocked = () => paused || done || dialog.open || document.hidden
     const keys = new Set()
     const particles = []
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Keep a reusable glow texture per colour, so effects cost one draw per light.
+    const glows = new Map()
+    function glow(x, y, r, color = '#ffd573', alpha = 0.6) {
+      if (!glows.has(color)) {
+        const tile = document.createElement('canvas')
+        tile.width = tile.height = 128
+        const c = tile.getContext('2d')
+        const gradient = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+        gradient.addColorStop(0, color)
+        gradient.addColorStop(1, color + '00')
+        c.fillStyle = gradient
+        c.fillRect(0, 0, 128, 128)
+        glows.set(color, tile)
+      }
+      ctx.save()
+      ctx.globalAlpha *= alpha
+      ctx.drawImage(glows.get(color), x - r, y - r, 2 * r, 2 * r)
+      ctx.restore()
+    }
+    function halo(x, y, r, color = '#ffe685') {
+      particles.push({ x, y, r, color, life: 0.39, ring: true })
+    }
     const stars = Array.from({ length: 85 }, () => [Math.random() * w, Math.random() * h, rand(0.65, 2)])
     function size() {
       const reserve =
@@ -54,8 +77,18 @@ export function game(setup, dimensions) {
       container.style.setProperty('--board-width', w * scale + 'px')
       canvas.style.width = w * scale + 'px'
       canvas.style.height = h * scale + 'px'
-      canvas.width = Math.round(w * scale * devicePixelRatio)
-      canvas.height = Math.round(h * scale * devicePixelRatio)
+      const newWidth = Math.round(w * scale * devicePixelRatio)
+      const newHeight = Math.round(h * scale * devicePixelRatio)
+      if (canvas.width === newWidth && canvas.height === newHeight) return
+      const snapshot = paused || dialog.open ? document.createElement('canvas') : null
+      if (snapshot) {
+        snapshot.width = canvas.width
+        snapshot.height = canvas.height
+        snapshot.getContext('2d').drawImage(canvas, 0, 0)
+      }
+      canvas.width = newWidth
+      canvas.height = newHeight
+      if (snapshot) ctx.drawImage(snapshot, 0, 0, canvas.width, canvas.height)
       ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
     }
     size()
@@ -110,6 +143,8 @@ export function game(setup, dimensions) {
       ctx.globalAlpha = 1
     }
     function burst(x, y, color = '#ffd271', count = 14) {
+      if (count >= 12) halo(x, y, count > 30 ? 110 : 48, color)
+      if (reduced) count = Math.ceil(count * 0.4)
       for (let i = 0; i < count; i++)
         particles.push({
           x,
@@ -119,15 +154,29 @@ export function game(setup, dimensions) {
           color,
           life: rand(0.34, 0.82),
           spark: i % 3 === 0,
+          spin: rand(-7, 7),
         })
     }
     function float(label, x, y, color = '#ffe17e') {
-      particles.push({ x, y, label, vx: 0, vy: -78, life: 0.91, color })
+      const margin = Math.min(w / 2, label.length * 12 + 10)
+      particles.push({
+        x: clamp(x, margin, w - margin),
+        y: Math.max(y, 88),
+        label,
+        vx: 0,
+        vy: -78,
+        life: 0.91,
+        color,
+      })
     }
-    function choice(message, actions) {
+    function choice(message, actions, failed = true) {
+      scene.up?.()
+      manualPause = !failed
+      pauseButton.disabled = true
+      container.querySelector('.controls').inert = true
       paused = true
       keys.clear()
-      onProgress({ time, failed: true })
+      if (failed) onProgress({ time, failed: true })
       const menu = container.querySelector('.pause')
       menu.hidden = false
       menu.innerHTML = '<p>' + message + '</p>'
@@ -138,16 +187,29 @@ export function game(setup, dimensions) {
           menu.hidden = true
           paused = false
           menu.replaceChildren()
-          action()
+          pauseButton.disabled = false
+          container.querySelector('.controls').inert = false
           canvas.focus({ preventScroll: true })
+          action()
         }
         menu.append(button)
       }
       menu.querySelector('button').focus({ preventScroll: true })
     }
+    let manualPause = false
+    const pauseButton = container.querySelector('.pause-game')
+    function pause() {
+      if (paused || done || dialog.open) return
+      choice('休息一下，冒险会等你', { 继续游戏: () => {}, 重新开始: onRestart }, false)
+    }
+    listen(pauseButton, 'click', pause)
+    listen(document, 'visibilitychange', () => {
+      if (document.hidden) pause()
+    })
     function finish(delay = 0.8) {
       if (done) return
       done = true
+      pauseButton.disabled = true
       wonAt = time + delay
       container.querySelector('.skip').hidden = true
     }
@@ -166,6 +228,9 @@ export function game(setup, dimensions) {
       box,
       bg,
       burst,
+      glow,
+      halo,
+      reduced,
       float,
       choice,
       finish,
@@ -176,7 +241,7 @@ export function game(setup, dimensions) {
         return done
       },
       shake() {
-        shakeUntil = time + 0.3
+        shakeUntil = reduced ? 0 : time + 0.22
         audio.play('hit')
       },
       fail() {
@@ -187,6 +252,12 @@ export function game(setup, dimensions) {
     canvas.tabIndex = 0
     canvas.focus({ preventScroll: true })
     listen(window, 'keydown', (ev) => {
+      if (ev.code === 'Escape' && !ev.repeat && !dialog.open) {
+        ev.preventDefault()
+        if (paused && manualPause) container.querySelector('.pause button')?.click()
+        else pause()
+        return
+      }
       if (blocked() || ev.altKey || ev.ctrlKey || ev.metaKey) return
       if (
         ![
@@ -245,14 +316,31 @@ export function game(setup, dimensions) {
             particles.splice(i, 1)
             continue
           }
+          if (b.ring) {
+            const u = b.life / 0.39
+            ctx.globalAlpha = u * 0.66
+            ctx.lineWidth = u * 4
+            ctx.strokeStyle = b.color
+            ctx.beginPath()
+            ctx.arc(b.x, b.y, b.r * (1 - u * u), 0, Math.PI * 2)
+            ctx.stroke()
+            continue
+          }
           b.x += b.vx * dt
           b.y += b.vy * dt
           ctx.globalAlpha = Math.min(1, b.life * 3)
-          if (b.label) text(b.label, b.x, b.y, 23, b.color)
+          if (b.label)
+            text(b.label, b.x, b.y, 23 + Math.sin(Math.min(1, (0.91 - b.life) * 4) * Math.PI) * 6, b.color)
           else {
             b.vy += 420 * dt
             if (b.spark) sprite(starArt, b.x, b.y, 55, b.life * 4)
-            else box(b.x, b.y, 7, 7, b.color, 4)
+            else {
+              ctx.save()
+              ctx.translate(b.x, b.y)
+              ctx.rotate(b.spin * b.life)
+              box(-2.5, -5, 5, 10, b.color, 2)
+              ctx.restore()
+            }
           }
         }
         ctx.restore()

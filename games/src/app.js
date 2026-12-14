@@ -1,7 +1,7 @@
 import { SITE_CONFIG as site, LETTERS_CONFIG as letters } from './config.js'
 import { load, save } from './storage.js'
 import { audio } from './audio.js'
-import { svg, mascot, star, p } from './components/art.js'
+import { svg, mascot, star, p, bunny, bear, berry, snake, jet, rect } from './components/art.js'
 import { title, nightSky, icons } from './components/sky.js'
 import { island } from './components/islands.js'
 import { envelope, hearts, openLetter } from './components/envelope.js'
@@ -19,6 +19,19 @@ const games = [
   ['星光贪吃蛇', '滑动或用方向键 / WASD 移动，吃到 12 分，星星算双份！'],
   ['星际小飞机', '拖动、移动鼠标或按方向键 / WASD，自动发射！'],
 ]
+const touchHints = [
+  '轻点跳跃，空中再点一次，冲向 21 号旗！',
+  '看准发光圆环，轻点抓钩。攒满 2100 分或抓到信封！',
+  '滑动切满 21 个甜品，再来回划 5 刀拆礼盒！',
+  '滑动或点方向键，吃到 12 分。星星算 2 分！',
+  '拖动指尖控制飞机，自动发射，击败蛋糕大王！',
+]
+const badges = [bunny, bear, berry, snake, jet]
+const accents = ['#a4eb9b', '#ffc765', '#ff9eb4', '#7ef1cb', '#b6a8ff']
+const pauseIcon = svg(
+  rect(-15, -18, 10, 36, '#ffe3a1', 4, 0) + rect(5, -18, 10, 36, '#ffe3a1', 4, 0),
+  '-23 -23 46 46',
+)
 let progress = load(),
   active,
   screen,
@@ -71,7 +84,7 @@ function map() {
   const levels = letters
     .map(
       ({ id }, i) => `
-    <button class="level" aria-label="第 ${id} 关 ${games[i][0]}${progress.won.has(id) ? '，已通关，可重玩' : ''}">
+    <button class="level" style="--accent:${accents[i]}" aria-label="第 ${id} 关 ${games[i][0]}${progress.won.has(id) ? '，已通关，可重玩' : ''}">
       ${island(i, progress.won.has(id))}
       <span class="label">${games[i][0]}<i></i></span>
     </button>`,
@@ -96,12 +109,20 @@ function map() {
 }
 async function play(i) {
   const letter = letters[i]
-  const [name, hint] = games[i]
+  const [name, desktopHint] = games[i]
+  const hint = matchMedia('(pointer: coarse)').matches ? touchHints[i] : desktopHint
   change(
     'play',
     `
-    <section class="game ${letter.gameKey}">
-      <div class="game-title"><button class="back">${icons.back}地图</button><h1>${name}</h1><output></output></div>
+    <section class="game ${letter.gameKey}" style="--accent:${accents[i]}">
+      <div class="game-title">
+        <div class="play-tools">
+          <button class="back" aria-label="回到地图">${icons.back}<span>地图</span></button>
+          <button class="pause-game" aria-label="暂停游戏" title="暂停游戏 (Esc)">${pauseIcon}</button>
+        </div>
+        <h1>${svg(badges[i], '-69 -72 138 138')}${name}</h1>
+        <output></output>
+      </div>
       <p class="hint">${svg(star(), ' -20 -20 40 40')}${hint}</p>
       <div class="board"><canvas aria-label="${hint}"></canvas><div class="pause" hidden></div></div>
       <div class="controls"></div>
@@ -110,7 +131,16 @@ async function play(i) {
   )
   $('.back').onclick = map
   const box = $('.game')
-  const mod = await import(`./games/${letter.gameKey}.js`)
+  let mod
+  try {
+    mod = await import(`./games/${letter.gameKey}.js`)
+  } catch {
+    if (!box.isConnected) return
+    box.querySelector('.board').innerHTML =
+      '<p class="retry">这关没加载好，检查网络后再试一次。<button class="back">重新加载</button></p>'
+    box.querySelector('.retry button').onclick = () => location.reload()
+    return
+  }
   if (!box.isConnected) return
   const skip = $('.skip')
   const win = () => reward(letter)
@@ -119,6 +149,7 @@ async function play(i) {
   mod.mount(box, $('.board canvas'), {
     audio,
     onWin: win,
+    onRestart: () => play(i),
     onProgress({ time, status, failed, done }) {
       if (failed) failures[i]++
       if (!done && (time >= site.helpAfter || failures[i] >= site.helpFailures)) skip.hidden = false
@@ -142,9 +173,10 @@ function reward(letter) {
   main.insertAdjacentHTML(
     'beforeend',
     `
-    <div class="veil"><section role="status" class="prize">
+    <div class="veil"><section role="status" class="prize" style="--accent:${letter.paperColor}">
+      <div class="ribbon">✦　${replay ? '重玩成功' : progress.won.size + ' / 5 封'}　✦</div>
       <h2>${replay ? '再次通关！' : '收到一封生日来信！'}</h2>
-      ${envelope(letter)}
+      <div class="sunburst">${envelope(letter)}</div>
       <b>From ${escapeText(letter.from)}</b><p>${escapeText(letter.tagline)}</p>
     </section></div>`,
   )
@@ -185,7 +217,7 @@ function stage() {
     ${letters
       .map(
         (l) => `
-      <button class="letter">
+      <button class="letter" style="--accent:${l.paperColor}">
         ${envelope(l)}<b>From ${escapeText(l.from)}</b>
         <span>${escapeText(l.title)}</span>${progress.read.has(l.id) ? '<em>已读 ✓</em>' : ''}
       </button>`,

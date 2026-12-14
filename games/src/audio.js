@@ -46,13 +46,14 @@ export const audio = {
     this.muted = !this.muted
     if (master) master.gain.value = this.muted ? 0 : 0.32
   },
-  play(name) {
+  play(name, pitch = 1) {
     if (!ctx || this.muted) return
     const now = ctx.currentTime
     const big = ['party', 'win', 'boom'].includes(name)
     if (big) [0, 0.28, 0.6].forEach((t) => puff(now + t, 0.45, 1700))
     if (name === 'slice' || name === 'open') puff(now, 0.18, 4500)
     notes[name].forEach((freq, i) => {
+      freq *= pitch
       const o = ctx.createOscillator(),
         v = ctx.createGain()
       const start = now + i * (big ? 0.092 : 0.054),
