@@ -25,13 +25,13 @@ export const LETTERS_CONFIG = [
   {
     id: 2,
     gameKey: 'miner',
-    from: '好友 A',
+    from: 'Boring',
     title: '星光宝藏',
     tagline: '愿你找到生活里闪闪发光的小事',
     paperColor: '#ffbace',
     sealColor: '#f65084',
     expression: 'wink',
-    url: firstCard, // 占位，替换为好友 A 的链接
+    url: 'https://linjueze.github.io/3d-birthday-cards/l/?c=5.RY5BSsNAFEDppovQnYdw5SVciBcRcaPgASRtok01gwqR1mZKE4hSSW1iFU006bj1FlLn_z-zyhVKyMLde_AWb8__bu8fnB4dH85b5E1x-AAilvlNVXSNtcnRFujcyq85xffAZ9oqlVU2DHlGj9c0tnX4TnFSFa6hw09wnmRmUi-vvUn-XeZT5APyZjJjsHBpbMNVH1Pvz-wZaAu95OryBdNMCW7gUsgygAFTYR2qj4R8H71VMzZp757U0zuwcnQ8gvM3tYhUciHLoCpcfI5UMkHrVfcZRAyHAd6lusvOOlutn-3fDQ',
   },
   {
     id: 3,
