@@ -6,21 +6,18 @@ export const SITE_CONFIG = {
   helpFailures: 2,
 }
 
-const firstCard =
-  'https://linjueze.github.io/3d-birthday-cards/letter/?c=z.RcxBaoNAAIXhq6Rv_YQZZ3R0ll31DpLFVE0iMUaMbQmlIGmgBHqEQHe9QA_gYUokxygJhi4_3s97xTOsJFpYpK7Kyrws5ovWS90yB1HD4sW1eZOuy3UDYgaLTd4UMxANLMqiArGCxYOr6-3kvmjaRea2d5Nh3w-HbjgeTv37sO9P37vh-HXuPs8fP7_dDsQGFosnV81BPMLCF77xhPSEBLGExQpEBotL28ImSUhfCRojKIWYMokYakMVx6MVTaho_Gh0QK1DBvq2G_paUMtgtJRUWlBKxeji-Pr932uaUFNq_-rp2x8'
-
 // 将 from 改成寄信人的昵称，url 改成完整的贺卡网址（保留引号）。
 export const LETTERS_CONFIG = [
   {
     id: 1,
     gameKey: 'mario',
-    from: '小林',
+    from: '小于号',
     title: '致 21 岁的你',
     tagline: '愿你永远有向前奔跑的勇气',
     paperColor: '#ffdda9',
     sealColor: '#ff756b',
     expression: 'smile',
-    url: firstCard,
+    url: 'https://linjueze.github.io/3d-birthday-cards/l/?c=5.TZHPattAEMYpgUJND4W-QHLKuX2EnvoagR7aWwi95FK0thzLSLLsECexu8aubSWOY8dbFeyVLFm99i0KmpmVTnqFskkphbnMv4_vN3PDfz5H4UHS3ey9fYMBUxdDuvIxvYewjR2jjFmlAtJVQx-km982y9jBTaC2XtGbQzLK0wZEZ3nag9DCaR_k_K9A9yYzqrizMDrDUJaxU1QnIOfF_TXIJV2tUXzHS06Lseqb6P_A5R0u22XsqJZAPoPdQJlrul6R1SFu_JuEKMqMaqVCl0Jn0sCAaUfSIf6VrI4WEx7WFyC3xJvYroF08cFRfVPtWsVkmBlMcfv_IvVWmcGoK0C6JOtaITYwrT2RJyP0VrD1qT6m-rjopji9LWMHwuFTHdkaxQUyTY7CI26jZ2tyz6XlBPmMrE6e9oqGo7eSEQmZp7yoJcSbdH6Os4Z20QxpUHsEU_5A8wQMA0aLMZn64BDZENnFt4hMT3endzoeXWZG9YX-X9RCb_Pq_dHx8en-u08nnz9-ODrdP_jy8vWzX4e__wA',
   },
   {
     id: 2,
@@ -36,34 +33,34 @@ export const LETTERS_CONFIG = [
   {
     id: 3,
     gameKey: 'ninja',
-    from: '好友 B',
+    from: '冠',
     title: '今日份甜蜜',
     tagline: '愿每一天都像第一口蛋糕那么甜',
     paperColor: '#ffe38d',
     sealColor: '#ff9c36',
     expression: 'starry',
-    url: firstCard, // 占位，替换为好友 B 的链接
+    url: 'https://linjueze.github.io/3d-birthday-cards/l/?c=5.TY-_SsNQGMXVQRDcHF3UpTg42FdwdPMRXHwGF8k1t2JDrLZNU7xJNNDGWmP_UEubNrkNgourTyD4ffcmU15BYhfhTD_OgfNbaXysY93Ddkdbk8ajaHoY-zC7yyIiSA9NG7ibxBaWPJhfFQ9xRCSjEJiyoWNDy1vm8I8oOCJZpGOgC9sC7orBbQ7b3VTlGCl5YhVjVTKaRXoy94HXRasmWrUlwd4TzNxkognHSyYaVsrYf_tRLgWNgbupyhOVI2H5x3EoGU1fqtjys0gXZleYPfEwTQ0CQQWtYcoW-fC6CuErRAwCRVpjtJ9zlbmfLGboMOwzCG5kJ0R7KIyB0Il0FOAuNqdZRDbSkGKpjP1yQdA4ie-XfpLR_1rSsCFwIHAkoxebW6ufhe-zr72Do3C6c3y6vXt-8r7_Cw',
   },
   {
     id: 4,
     gameKey: 'snake',
-    from: '好友 C',
+    from: 'Cai Cai',
     title: '彩虹愿望',
     tagline: '愿你慢慢长大，一路都有好朋友',
     paperColor: '#acf1d8',
     sealColor: '#38c4a5',
     expression: 'blush',
-    url: firstCard, // 占位，替换为好友 C 的链接
+    url: 'https://linjueze.github.io/3d-birthday-cards/l/?c=5.LZDPjpNQFMZj3BETjb4Artz5DmNcjLuJcTMv01xaDDBTC01q6ZBbixpGWxuhLTNeChS3vkXtnHMurHgFc6duTs6f5Dvf73v_5PdT4gzdWNorGZiYuM2XcfJQ13X99OTs7Lyjv3rz9t3p65Pz55paytGM_AirH5B5bWGQWUEZIv-Oq0-wHUAZysCkcYJrg7hPfqRhJuS1i9kGfzpt0QfB0Laaz1u053ese68JZdh0v0Jmy90AoxJZgTsfxLjxUxAX5DDizvEkAxO2l9KZa5LPlN2djQXDqoduDHnUGFb9zYAy1OrqiiYx2UPIlyBYffNL5ldQhnVlycCUyyUIB8TiP82QdTT1-N7qPr3e33xQNa0O_lQ_zC_0g89f_vVmGvU2NI2ot8FB3hZ94kz1caaU41ShT-K2CLRjLJSIuuLEHbI9ENvaK9G9lYFZWws5WrVFX4NsRtxpPlZkexQOFdGlRcnojnV1jcaJ4hUM14Yuo6lSnAxwEbRF_zg2a05prmJ8LO3VMXxM3NrlnUfPHvx5sf8H',
   },
   {
     id: 5,
     gameKey: 'shooter',
-    from: '好友 D',
+    from: '小干',
     title: '写给未来',
     tagline: '愿你自在飞往喜欢的那颗星球',
     paperColor: '#cebdff',
     sealColor: '#9a77ed',
     expression: 'happy',
-    url: firstCard, // 占位，替换为好友 D 的链接
+    url: 'https://linjueze.github.io/3d-birthday-cards/l/?c=5.ZVTNbupGFFY3lRp1V3V3VWV31-2rdX81YAc7uYBN4gQwJgaCgdBgm_CTsY2xurxvcaXMmRmveIBuqmM7aaRKCMHxzOfvb-bXT3__BKGRT-5gZf5zdn5-Dl4KBwKZAh1yOjTBCYWpgKGL5Bamy7y3kekTixuMEnB0XDC4Bz3ESToCLRaWK2w1rz8wuuTdfd7dinr0Supc77DkiUUuGDo4C0gPfDUVtiosFzpprjVhasPxokKOtq-kLiyXdz3I_mKRWZL543d4rglbrRj7Q_CHr6R-VoJzkoCz4KoLRlROEH9A85oG_j0-6gXgaTDrI20j4HpHOMgWvFSGExlOUEJjIP0V7-5x_lXjoXU6NKX_yPUOGAFLPK6bjMYsHb0zx5XaCPQGi76CNqrE0hbcqXJB5PH-dGhy5YKrLt_dQDxjkctJwnuBWBB5p5Zk0HbFkJnJQ0tmPUZbuYU885om57XK3usmhIa0xkjpjTBLnoDOxJAIx5WBDddNoay4ciF3ocwGqLEwmW8TfBH1ud6R8wdobFjcwJdO7fIpo6vSWaHMeO3wSuosHZU8ZdZnkQ5eigheCnpYCCRc2WD0RV7QugKzXdoORiCVFEwVPItRR3oZbgzX4KW45WZVVctLwZyjseGa9wJGCaNLOOrgR7x3w9uXwjnwzVLYKotjjBlNLwL7uJo_XJe8wdvA6rFys7UtqcNMldpSGs-l0VXetMmdAUtHyHJog28z2hLzBLs-oCwbS20JL2uEms6l0oB2gm4WQ65s5C4UtipfAky6O5J-zB0CZhuO3eokJIRFxdmYrqGdfJzkSsp7QdXOokCl74ySXFmA3ngldWjsGLU-rsETdZtBPKvy2G9Y4okFybWr3OrLIEBPim4Ju5D5tgv8KLf6oq1x5wnCtdxfsKiNNtoqClmPUcIlYYlXKXVC3uxwvQfXTRnc5lYfzPnp0MQqFAhADnDs8sEWsyy-y3iE5RYJ0Zbwxwj31gXMwJyBs8CaxHNw20DrJSJOfFvOatIPEVTvwM3sdPjvL14YlMjdi8w0ZBwYZerlxYAg9Op9DqO6DI5ouqm8D_NxlnurYmjyefoRRAbDfII6YWh-xJd7F5wwv6l9OcOC3s6g0Qc9xDNAl7Dq8tvqdz7e5cMJvDyLxODOpahH0BqzuPF2T73Lg-kjfspLtVD4v5utdnb2I1Y4ev7y8y8_fPv8_U_382__Ag',
   },
 ]
