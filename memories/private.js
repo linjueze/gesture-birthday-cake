@@ -1,5 +1,5 @@
 // v1 文件格式为 12 字节随机 IV、密文、16 字节认证标签。相册和序号参与认证。
-export async function openAlbum(token) {
+export async function openAlbum(token, onProgress) {
   const match = /^([a-f0-9]{32})\.([a-zA-Z0-9_-]{43})$/.exec(token)
   if (!match || !globalThis.crypto?.subtle) throw new Error('Invalid album')
   const [, id, encoded] = match
@@ -83,7 +83,7 @@ export async function openAlbum(token) {
       }
     }
   }
-  const manifest = JSON.parse(new TextDecoder().decode(await read('index')))
+  const manifest = JSON.parse(new TextDecoder().decode(await read('index', undefined, 'auto', onProgress)))
   const captions = Array.isArray(manifest) ? manifest : manifest.captions
   if (!Array.isArray(captions) || !captions.length || !captions.every(c => typeof c === 'string'))
     throw new Error('Invalid album')
@@ -97,6 +97,7 @@ export async function openAlbum(token) {
   const packs = new Map()
   const originals = new Map()
   const nativeCache = new Map()
+  let nativePending = null
   let lifetime = new AbortController()
   let warming = null
   function load(number) {
@@ -128,7 +129,14 @@ export async function openAlbum(token) {
     // 原尺寸只供点开放大查看。只缓存最近两张压缩文件，切换时不把整本相册解码进内存。
     if (manifest.native) photo.native = async (signal, progress) => {
       if (nativeCache.has(i)) return nativeCache.get(i)
-      const bytes = await read('r' + i, signal, 'high', progress)
+      const request = read('r' + i, signal, 'high', progress)
+      nativePending = request
+      let bytes
+      try {
+        bytes = await request
+      } finally {
+        if (nativePending === request) nativePending = null
+      }
       if (signal.aborted) throw new DOMException('Photo closed', 'AbortError')
       const blob = new Blob([bytes], {type:'image/jpeg'})
       nativeCache.set(i, blob)
@@ -166,6 +174,11 @@ export async function openAlbum(token) {
       const failed = []
       async function worker() {
         while (!signal.aborted && cursor < photos.length) {
+          // 用户正在查看原图，暂停发起新的后台下载，给当前照片留出带宽。
+          if (nativePending) {
+            await nativePending.catch(() => {})
+            continue
+          }
           const photo = photos[cursor++]
           try { await photo.full('low') }
           catch { failed.push(photo) }

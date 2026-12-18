@@ -12,8 +12,11 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    const loadAlbum = () => import('./memories/private.js?v=7')
-      .then(({ openAlbum }) => openAlbum(token))
+    const loadAlbum = () => import('./memories/private.js?v=8')
+      .then(({ openAlbum }) => openAlbum(token, percent => {
+        const label = document.getElementById('album-progress');
+        if (label) label.textContent = '正在准备时光星河 · ' + percent + '%';
+      }))
       .catch(() => ({ retry: loadAlbum }));
     window.albumReady = loadAlbum();
   })();
@@ -756,32 +759,7 @@ const CARD_URL = "./games/";
 import { memories as samples } from './memories/photos.js'
 import { createRiver } from './memories/river.js?v=7'
 const privateView = !!window.albumReady;
-const albumBoot = document.getElementById('boot');
-if (privateView) albumBoot.classList.add('album-loading');
-const slowAlbum = privateView && setTimeout(() => {
-  albumBoot.querySelector('span').textContent = '正在连接专属相册，网络恢复后会自动继续';
-}, 2000);
-let MEMORY_PHOTOS = privateView ? await window.albumReady : samples;
-clearTimeout(slowAlbum);
-delete window.albumReady;
-while (MEMORY_PHOTOS.retry) {
-  albumBoot.replaceChildren('专属相册未能打开，请检查网络和链接。');
-  const retry = document.createElement('button');
-  retry.className = 'btn';
-  retry.textContent = '重新加载相册';
-  const demo = document.createElement('button');
-  demo.className = 'btn';
-  demo.textContent = '查看示例版';
-  albumBoot.append(retry, demo);
-  albumBoot.classList.add('album-error');
-  MEMORY_PHOTOS = await new Promise(resolve => {
-    retry.onclick = () => {
-      albumBoot.replaceChildren('正在重新连接专属相册…');
-      resolve(MEMORY_PHOTOS.retry());
-    };
-    demo.onclick = () => resolve(samples);
-  });
-}
+let MEMORY_PHOTOS = privateView ? null : samples;
 
 const TRANSITION = {
   hold: 2500,
@@ -1916,11 +1894,48 @@ for (let i = 0; i < 2; i++) {
 /* ============================================================================
    7. 时光星河
    ========================================================================== */
-const river = createRiver(MEMORY_PHOTOS, {
+const makeRiver = photos => createRiver(photos, {
   onReturn: () => gatherBack('按钮'),
   onPhoto: () => SoundEngine.sfxPhotoClick(),
   onCamera: () => cameraOn ? stopCamera() : startCamera()
 });
+let river = privateView ? null : makeRiver(samples);
+let waitingForRiver = false;
+// 仪式照常启动，仅在真正需要展示照片时等待相册。
+const albumNotice = document.createElement('div');
+albumNotice.className = 'boot';
+albumNotice.style.background = 'rgba(6,7,12,.72)';
+albumNotice.style.display = 'none';
+albumNotice.setAttribute('role','status');
+function showProgress() {
+  albumNotice.innerHTML = '<div class="ring"></div><div id="album-progress">正在准备时光星河…</div>';
+}
+async function connectAlbum() {
+  document.body.append(albumNotice);
+  showProgress();
+  const pending = window.albumReady;
+  delete window.albumReady;
+  let photos = await pending;
+  while (photos.retry) {
+    albumNotice.replaceChildren('专属相册未能打开，请检查网络和链接。');
+    const retry = document.createElement('button');
+    retry.className = 'btn';
+    retry.textContent = '重新加载相册';
+    const demo = document.createElement('button');
+    demo.className = 'btn';
+    demo.textContent = '查看示例版';
+    albumNotice.append(retry, demo);
+    photos = await new Promise(resolve => {
+      retry.onclick = () => { showProgress(); resolve(photos.retry()); };
+      demo.onclick = () => resolve(samples);
+    });
+  }
+  MEMORY_PHOTOS = photos;
+  river = makeRiver(photos);
+  photos.warm?.();
+  albumNotice.remove();
+}
+const riverReady = privateView ? connectAlbum() : null;
 
 /* ============================================================================
    8. UI 引用
@@ -2952,7 +2967,7 @@ function bouquetMorph(source) {
   state.viewPitchTarget = 0.14;
   state.autoSpeed = 0.7;
 
-  river.prepare();
+  river?.prepare();
   SoundEngine.sfxBouquet();
   setStatus(`花束成型 🌷（${source}）· 比个 1 ☝🏻 让它散成星空`, true);
   syncRitualUI();
@@ -2991,6 +3006,16 @@ function advancePass(){
 /** ④ 比 1 ☝🏻：从花束散开成星空 + 时光星河 */
 function posePhotos(source) {
   if (ritual.stage !== 'bouquet' || ritual.leaving) return;
+  if (!river) {
+    if (waitingForRiver) return;
+    waitingForRiver = true;
+    albumNotice.style.display = 'flex';
+    riverReady.then(() => {
+      waitingForRiver = false;
+      posePhotos(source);
+    });
+    return;
+  }
   ritual.stage = 'posed';
   ritual.t = 0;
   ritual.holdFinger = 0;
@@ -3447,7 +3472,7 @@ let entered = false;
 function enterExperience() {
   if (entered) return;
   entered = true;
-  MEMORY_PHOTOS.warm?.();
+  MEMORY_PHOTOS?.warm?.();
   document.body.classList.remove('intro-open');
   introEl.classList.add('hide');
   setTimeout(() => { introEl.style.display = 'none'; }, 900);
@@ -3494,7 +3519,7 @@ requestAnimationFrame(() => {
   bootEl.classList.add('hide');
   setTimeout(() => { bootEl.style.display = 'none'; }, 800);
   // 蛋糕首帧就绪后、用户还在看开场封面时即在后台静默预加载首屏小图包，提前抢出 3~5 秒加载时间
-  setTimeout(() => { MEMORY_PHOTOS.warm?.(); }, 250);
+  setTimeout(() => { MEMORY_PHOTOS?.warm?.(); }, 250);
 });
 
 document.addEventListener('visibilitychange', () => {
