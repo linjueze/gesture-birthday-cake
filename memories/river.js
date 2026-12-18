@@ -280,12 +280,25 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     const card={button,image,ratio:1.5}
     image.alt=items[index].caption
     image.onload=()=>{card.ratio=image.naturalWidth/image.naturalHeight; if(active) draw()}
-    image.onerror=()=>{image.alt='照片暂时无法显示'}
-    image.src=items[index].url
+    image.onerror=()=>{image.alt=label.textContent='照片暂时无法显示'}
+    const item=items[index]
+    if(item.decrypt){
+      card.controller=new AbortController()
+      item.decrypt(card.controller.signal).then(blob=>{
+        if(card.controller.signal.aborted)return
+        card.blobUrl=URL.createObjectURL(blob)
+        image.src=card.blobUrl
+      }).catch(()=>{if(!card.controller.signal.aborted) image.onerror()})
+    }else image.src=item.url
     button.onclick=()=>focus(index)
     deck.append(button)
     shown.set(index,card)
     return card
+  }
+  function discard(card){
+    card.controller?.abort()
+    if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
+    card.button.remove()
   }
   function draw(){
     if(!ready)return
@@ -317,7 +330,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       style.filter=a>1.5&&!zoom?'blur('+Math.min(6,(a-1.5)*2)+'px)':''
       button.tabIndex=index===wrap(current)?0:-1
     }
-    for(const [i,c] of shown)if(!keep.has(i)){c.button.remove();shown.delete(i)}
+    for(const [i,c] of shown)if(!keep.has(i)){discard(c);shown.delete(i)}
   }
 
   function update(){
@@ -507,7 +520,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     root.classList.remove('open')
     setTimeout(()=>{
       if(!active){
-        deck.replaceChildren()
+        shown.forEach(discard)
         shown.clear()
         find('canvas').width=1
         ready=false

@@ -1,0 +1,15 @@
+# Private albums must only contain encrypted payloads. Existing samples stay tracked.
+/memories/albums/**
+!/memories/albums/*/
+!/memories/albums/*/*.bin
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.webp
+*.bmp
+*.avif
+配文.txt
+专属链接*.txt
+本地输出/

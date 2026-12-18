@@ -2,6 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="referrer" content="no-referrer" />
+<script>
+  // 在加载其他脚本之前取走片段。密钥不放在查询参数、存储或调试面板中。
+  (() => {
+    window.addEventListener('hashchange', () => {
+      if (location.hash.startsWith('#album=')) location.reload();
+    });
+    if (!location.hash.startsWith('#album=')) return;
+    const token = location.hash.slice(7);
+    history.replaceState(null, '', location.pathname + location.search);
+    window.albumReady = import('./memories/private.js')
+      .then(({ openAlbum }) => openAlbum(token))
+      .catch(() => null);
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Happy Birthday · 专属星光生日蛋糕</title>
 <style>
@@ -718,7 +733,7 @@
   window.addEventListener('load', function () {
     setTimeout(function () {
       var boot = document.getElementById('boot');
-      if (boot && !window.__cakeReady && !boot.classList.contains('hide')) {
+      if (boot && !window.__cakeReady && !boot.matches('.hide,.album-error,.album-loading')) {
         boot.innerHTML = '<div style="font-size:15px">资源加载失败</div>' +
           '<span style="max-width:320px;line-height:1.8">无法从 CDN 获取 Three.js。<br>请检查网络 / 代理后刷新页面。</span>';
       }
@@ -747,8 +762,24 @@ const CARD_URL = "./games/";
 /* ============================================================================
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
-import { memories as MEMORY_PHOTOS } from './memories/photos.js'
+import { memories as samples } from './memories/photos.js'
 import { createRiver } from './memories/river.js'
+const privateView = !!window.albumReady;
+if (privateView) document.getElementById('boot').classList.add('album-loading');
+let MEMORY_PHOTOS = privateView ? await window.albumReady : samples;
+delete window.albumReady;
+if (!MEMORY_PHOTOS) {
+  const boot = document.getElementById('boot');
+  boot.replaceChildren('专属相册未能打开，请检查网络并重新打开完整链接。');
+  const retry = document.createElement('button');
+  retry.className = 'btn';
+  retry.textContent = '查看示例版';
+  boot.append(retry);
+  boot.classList.add('album-error');
+  MEMORY_PHOTOS = await new Promise(resolve => {
+    retry.onclick = () => resolve(samples);
+  });
+}
 
 const TRANSITION = {
   hold: 2500,
@@ -3418,7 +3449,7 @@ window.addEventListener('pointerdown', () => {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 }, { passive: true });
 
-window.__cakeDebug = {
+if (!privateView) window.__cakeDebug = {
   ritual, state, gesture, renderer, camera, analyzeHand, onHandResults,
   SITE_BRAND, CARD_URL, MEMORY_PHOTOS, river, SoundEngine,
   enterExperience, igniteCandle, age21Morph, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
