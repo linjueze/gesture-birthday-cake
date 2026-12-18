@@ -13,7 +13,8 @@ export async function openAlbum(token) {
     const abort = () => controller.abort()
     if (signal?.aborted) abort()
     signal?.addEventListener('abort', abort, {once:true})
-    const timer = setTimeout(abort, name === 'index' ? 6000 : 20000)
+    const idleMs = name === 'index' ? 12000 : 30000
+    let timer = setTimeout(abort, idleMs)
     try {
       const url = new URL('./albums/' + id + '/' + name + '.bin', import.meta.url)
       const response = await fetch(url, {
@@ -22,7 +23,30 @@ export async function openAlbum(token) {
       if (response.status === 408 || response.status === 429 || response.status >= 500)
         throw new TypeError('Temporary network failure')
       if (!response.ok) throw new Error('Album unavailable')
-      const data = new Uint8Array(await response.arrayBuffer())
+      // 仅在网络长时间没有返回新数据时重试。慢速但持续的传输不应被中途取消。
+      let data
+      if (response.body?.getReader) {
+        const reader = response.body.getReader()
+        const chunks = []
+        let length = 0
+        while (true) {
+          const {done,value} = await reader.read()
+          if (done) break
+          clearTimeout(timer)
+          timer = setTimeout(abort, idleMs)
+          chunks.push(value)
+          length += value.byteLength
+        }
+        data = new Uint8Array(length)
+        let offset = 0
+        for (const chunk of chunks) {
+          data.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+      } else {
+        data = new Uint8Array(await response.arrayBuffer())
+      }
+      clearTimeout(timer)
       const additionalData = new TextEncoder().encode('birthday-v1/' + id + '/' + name)
       return await crypto.subtle.decrypt({
         name:'AES-GCM', iv:data.subarray(0,12), additionalData, tagLength:128

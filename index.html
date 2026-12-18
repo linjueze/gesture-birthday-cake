@@ -12,7 +12,7 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    const loadAlbum = () => import('./memories/private.js?v=4')
+    const loadAlbum = () => import('./memories/private.js?v=5')
       .then(({ openAlbum }) => openAlbum(token))
       .catch(() => ({ retry: loadAlbum }));
     window.albumReady = loadAlbum();
