@@ -12,7 +12,7 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    window.albumReady = import('./memories/private.js')
+    window.albumReady = import('./memories/private.js?v=2')
       .then(({ openAlbum }) => openAlbum(token))
       .catch(() => null);
   })();
@@ -763,7 +763,7 @@ const CARD_URL = "./games/";
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
 import { memories as samples } from './memories/photos.js'
-import { createRiver } from './memories/river.js'
+import { createRiver } from './memories/river.js?v=2'
 const privateView = !!window.albumReady;
 if (privateView) document.getElementById('boot').classList.add('album-loading');
 let MEMORY_PHOTOS = privateView ? await window.albumReady : samples;
@@ -3419,6 +3419,7 @@ let entered = false;
 function enterExperience() {
   if (entered) return;
   entered = true;
+  MEMORY_PHOTOS.warm?.();
   document.body.classList.remove('intro-open');
   introEl.classList.add('hide');
   setTimeout(() => { introEl.style.display = 'none'; }, 900);
@@ -3464,6 +3465,8 @@ window.__cakeReady = true;
 requestAnimationFrame(() => {
   bootEl.classList.add('hide');
   setTimeout(() => { bootEl.style.display = 'none'; }, 800);
+  // 蛋糕首帧就绪后、用户还在看开场封面时即在后台静默预加载首屏小图包，提前抢出 3~5 秒加载时间
+  setTimeout(() => { MEMORY_PHOTOS.warm?.(); }, 250);
 });
 
 document.addEventListener('visibilitychange', () => {

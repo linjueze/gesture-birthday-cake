@@ -268,6 +268,58 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     ready=true
     draw()
   }
+  // 高清图只在中心照片停稳后加载；完成后顺带预解码下一张高清图到缓存，自动轮播几乎零等待。
+  let sharpTimer, sharpIndex=-1
+  const recent=new Map()
+  const prefetching=new Map()
+  function prefetchFull(index){
+    if(!active || !items[index]?.preview || recent.has(index) || prefetching.has(index))return
+    const controller=new AbortController()
+    prefetching.set(index,controller)
+    items[index].decrypt(controller.signal).then(full=>{
+      if(controller.signal.aborted)return
+      recent.set(index,full)
+      if(recent.size>8)recent.delete(recent.keys().next().value)
+    }).catch(()=>{}).finally(()=>{
+      if(prefetching.get(index)===controller)prefetching.delete(index)
+    })
+  }
+  async function sharpen(index,card){
+    if(!card || card.full || card.loading || !items[index].preview)return
+    const signal=card.controller.signal
+    card.loading=true
+    let url
+    try{
+      const full=recent.get(index) || await items[index].decrypt(signal)
+      if(signal.aborted)return
+      recent.set(index,full)
+      if(recent.size>8)recent.delete(recent.keys().next().value)
+      url=URL.createObjectURL(full)
+      const next=new Image()
+      next.src=url
+      await next.decode()
+      if(signal.aborted)return
+      if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
+      card.full=true
+      card.image.src=card.blobUrl=url
+      url=null
+      if(active && !zoom)prefetchFull(wrap(index+1))
+    }catch{
+      if(!signal.aborted&&!card.image.naturalWidth){
+        card.button.style.visibility=''
+        card.image.alt='照片暂时无法显示'
+      }
+    }finally{
+      if(url)URL.revokeObjectURL(url)
+      card.loading=false
+    }
+  }
+  function requestSharp(index){
+    if(!items[index].preview || sharpIndex===index)return
+    sharpIndex=index
+    clearTimeout(sharpTimer)
+    sharpTimer=setTimeout(()=>sharpen(index,shown.get(index)),zoom?0:260)
+  }
   function mount(index){
     const button=document.createElement('button')
     button.className='river-photo'
@@ -276,16 +328,30 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     button.dataset.index=index
     const card={button,image,ratio:1.5}
     image.alt='第 '+(index+1)+' 张照片'
-    image.onload=()=>{card.ratio=image.naturalWidth/image.naturalHeight; if(active) draw()}
-    image.onerror=()=>{image.alt='照片暂时无法显示'}
+    image.onload=()=>{
+      card.ratio=image.naturalWidth/image.naturalHeight
+      button.style.visibility=''
+      if(active)draw()
+    }
     const item=items[index]
+    image.onerror=()=>{
+      if(item.preview&&!card.full)sharpen(index,card)
+      else {
+        button.style.visibility=''
+        image.alt='照片暂时无法显示'
+      }
+    }
     if(item.decrypt){
+      // 慢网时先显示星轨，等有图后再展示相纸，不露出空白占位框。
+      button.style.visibility='hidden'
       card.controller=new AbortController()
-      item.decrypt(card.controller.signal).then(blob=>{
-        if(card.controller.signal.aborted)return
+      const {signal}=card.controller
+      const initial=item.preview ? item.preview() : item.decrypt(signal)
+      initial.then(blob=>{
+        if(signal.aborted||card.full)return
         card.blobUrl=URL.createObjectURL(blob)
         image.src=card.blobUrl
-      }).catch(()=>{if(!card.controller.signal.aborted) image.onerror()})
+      }).catch(()=>{if(!signal.aborted&&!card.full) image.onerror()})
     }else image.src=item.url
     button.onclick=()=>focus(index)
     deck.append(button)
@@ -328,6 +394,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       button.tabIndex=index===wrap(current)?0:-1
     }
     for(const [i,c] of shown)if(!keep.has(i)){discard(c);shown.delete(i)}
+    requestSharp(wrap(center))
   }
 
   function update(){
@@ -360,6 +427,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function focus(index){
     zoom=index!=null
+    sharpIndex=-1
     sky?.point(null)
     onPhoto?.()
     move(zoom?index:current,true)
@@ -488,15 +556,16 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       for(const p of ['--haze','--stars','--controls'])root.style.removeProperty(p)
     }
   }
-  // 花束展示时预热着色器与首屏照片，避免点开星河时才集中解码。
+  // 花束展示时预热着色器与首屏全部 11 张小图（共用已下载的 p0 包），进星河瞬间零闪现。
   function prepare(){
     const warm=()=>{
       if(active)return
       sky ??= createSky(find('canvas'))
-      for(const offset of [0,-1,1,-2,2]){
+      for(const offset of [0,-1,1,-2,2,-3,3,-4,4,-5,5]){
         const i=wrap(offset)
         if(!shown.has(i))mount(i)
       }
+      requestSharp(0)
     }
     if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:800})
     else setTimeout(warm,260)
@@ -512,6 +581,13 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function close(){
     active=false;drag=null;sky.point(null)
+    clearTimeout(sharpTimer)
+    sharpIndex=-1
+    for(const c of prefetching.values())c.abort()
+    prefetching.clear()
+    items.release?.()
+    recent.clear()
+    for(const card of shown.values())card.controller?.abort()
     cancelAnimationFrame(raf)
     root.classList.add('finished')
     root.classList.remove('open')
