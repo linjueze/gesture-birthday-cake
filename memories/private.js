@@ -8,7 +8,7 @@ export async function openAlbum(token) {
   const raw = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0))
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt'])
   raw.fill(0)
-  const readOnce = async (name, signal, priority) => {
+  const readOnce = async (name, signal, priority, progress) => {
     const controller = new AbortController()
     const abort = () => controller.abort()
     if (signal?.aborted) abort()
@@ -23,6 +23,7 @@ export async function openAlbum(token) {
       if (response.status === 408 || response.status === 429 || response.status >= 500)
         throw new TypeError('Temporary network failure')
       if (!response.ok) throw new Error('Album unavailable')
+      const total = Number(response.headers.get('content-length'))
       // 仅在网络长时间没有返回新数据时重试。慢速但持续的传输不应被中途取消。
       let data
       if (response.body?.getReader) {
@@ -36,6 +37,7 @@ export async function openAlbum(token) {
           timer = setTimeout(abort, idleMs)
           chunks.push(value)
           length += value.byteLength
+          if (total) progress?.(Math.min(99, Math.floor(100*length/total)))
         }
         data = new Uint8Array(length)
         let offset = 0
@@ -57,11 +59,11 @@ export async function openAlbum(token) {
     }
   }
   // 只重试临时网络故障。相册关闭时立即停止等待，不重试认证失败或缺失的文件。
-  async function read(name, signal, priority='high') {
+  async function read(name, signal, priority='high', progress) {
     for (let attempt=0; ; attempt++) {
       if (signal?.aborted) throw new DOMException('Album closed', 'AbortError')
       try {
-        return await readOnce(name, signal, priority)
+        return await readOnce(name, signal, priority, progress)
       } catch (error) {
         if (signal?.aborted || !(error instanceof TypeError || error.name === 'AbortError')) throw error
         const offline = navigator.onLine === false
@@ -94,6 +96,7 @@ export async function openAlbum(token) {
   // 只在当前仪式的内存里共用小图包；单张照片离开画面不取消整包请求。
   const packs = new Map()
   const originals = new Map()
+  const nativeCache = new Map()
   let lifetime = new AbortController()
   let warming = null
   function load(number) {
@@ -115,7 +118,23 @@ export async function openAlbum(token) {
       const bytes = Uint8Array.from(atob(manifest.thumbs[i]), c => c.charCodeAt(0))
       photo.thumb = new Blob([bytes], {type:'image/jpeg'})
     }
-    photo.preview = async () => (await load(number)).slice(offset, offset+length, 'image/webp')
+    if (manifest.screen?.[i]) {
+      const bytes = Uint8Array.from(atob(manifest.screen[i]), c => c.charCodeAt(0))
+      const screen = new Blob([bytes], {type:'image/webp'})
+      photo.preview = async () => screen
+    } else {
+      photo.preview = async () => (await load(number)).slice(offset, offset+length, 'image/webp')
+    }
+    // 原尺寸只供点开放大查看。只缓存最近两张压缩文件，切换时不把整本相册解码进内存。
+    if (manifest.native) photo.native = async (signal, progress) => {
+      if (nativeCache.has(i)) return nativeCache.get(i)
+      const bytes = await read('r' + i, signal, 'high', progress)
+      if (signal.aborted) throw new DOMException('Photo closed', 'AbortError')
+      const blob = new Blob([bytes], {type:'image/jpeg'})
+      nativeCache.set(i, blob)
+      if (nativeCache.size > 2) nativeCache.delete(nativeCache.keys().next().value)
+      return blob
+    }
     // 高清图随相册而非屏幕上的相框存活。只保留 JPEG 数据，不同时解码整本相册。
     photo.full = (priority='high') => {
       if (!originals.has(i)) {
@@ -132,14 +151,16 @@ export async function openAlbum(token) {
     if (warming) return warming
     const {signal} = lifetime
     // 先全速拉取 p0（首屏正中及左右各 5 张），完成后并行预取其余小图包，减少往返延迟。
-    const batches = [...new Set(manifest.previews.map(entry => entry[0]))].sort((a, b) => a - b)
+    const batches = [...new Set(manifest.previews.filter((_,i)=>!manifest.screen?.[i]).map(entry => entry[0]))].sort((a, b) => a - b)
     warming = (async () => {
-      if (!batches.length || signal.aborted) return
+      if (signal.aborted) return
       // 优先加载预览，但某个包长时间没响应时，其他照片也要能继续下载。
       const headStart = pending => Promise.race([pending, new Promise(resolve => setTimeout(resolve, 2000))])
-      await headStart(load(batches[0]).catch(() => {}))
-      if (signal.aborted) return
-      await headStart(Promise.allSettled(batches.slice(1).map(batch => load(batch))))
+      if (batches.length) {
+        await headStart(load(batches[0]).catch(() => {}))
+        if (signal.aborted) return
+        await headStart(Promise.allSettled(batches.slice(1).map(batch => load(batch))))
+      }
       // 各包互不依赖。后台最多同时拉两张，正在看的照片可直接发起高优先级请求。
       let cursor = 0
       const failed = []
@@ -164,6 +185,7 @@ export async function openAlbum(token) {
     lifetime.abort()
     packs.clear()
     originals.clear()
+    nativeCache.clear()
     lifetime = new AbortController()
     warming = null
   }

@@ -36,6 +36,11 @@
   transform-origin:center;touch-action:none;
 }
 #stardust .river-photo img{width:100%;display:block;object-fit:contain;border-radius:1px;pointer-events:none;background:#221c18}
+#stardust .river-photo.has-native img:first-child{visibility:hidden}
+#stardust .river-photo img.river-native{position:absolute;inset:0;height:100%;background:transparent}
+#stardust .river-resolution{position:absolute;z-index:4;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#ffe8c7;font-size:12px;padding:5px 10px;white-space:nowrap}
+#stardust .river-resolution:disabled{cursor:default;pointer-events:none}
+#stardust .river-resolution:enabled{background:#291c16eb;border:1px solid #ffcf8a70;border-radius:24px}
 #stardust .river-return,#stardust .river-cam{
   display:flex;align-items:center;gap:8px;top:4.8%;right:3.5vw;min-height:40px;padding:8px 16px;
   background:#0d0f16aa;backdrop-filter:blur(15px);border:1px solid #ffdaa14d;border-radius:32px;
@@ -121,6 +126,7 @@ body:has(#stardust.open.zoom) .cam-card{width:clamp(74px,12vh,var(--preview))}
 #stardust .river-deck{animation:breathe 8s ease-in-out infinite alternate}
 @keyframes breathe{from{translate:0 -3px}to{translate:0 4px}}
 #stardust.still .river-deck{animation-play-state:paused}
+#stardust.zoom .river-deck{animation:none}
 #stardust.zoom canvas{opacity:.23}
 #stardust.zoom .river-photo:not([tabindex="0"]){visibility:hidden}
 #stardust.zoom .river-photo[tabindex="0"]{animation:reveal .3s ease-out}

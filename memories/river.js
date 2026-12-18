@@ -239,6 +239,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     ${onCamera?'<button class="river-cam"></button>':''}
     <div class="river-loading" role="status" hidden>正在加载照片…</div>
     <button class="river-retry" hidden>重新加载照片</button>
+    <button class="river-resolution" hidden disabled aria-live="polite"></button>
     <button class="river-return"></button>
     <div class="river-count"><b>01</b><span>/</span>${pad(total)}</div>
     <div class="river-tools">
@@ -255,6 +256,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   const cam=find('.river-cam')
   const loading=find('.river-loading')
   const retry=find('.river-retry')
+  const resolution=find('.river-resolution')
   retry.onclick=()=>sharpen(wrap(current),shown.get(wrap(current)))
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   let active=false, zoom=false, paused=reduce, current=0, progress=0, time=0, last=0, raf=0, drag=null
@@ -295,8 +297,8 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       const previous=card.blobUrl
       card.quality=quality
       card.ratio=next.naturalWidth/next.naturalHeight
+      card.image.replaceWith(next)
       card.image=next
-      card.button.replaceChildren(next)
       card.blobUrl=url
       card.button.style.visibility=''
       if(previous)URL.revokeObjectURL(previous)
@@ -305,6 +307,52 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       if(card.blobUrl!==url)URL.revokeObjectURL(url)
     }
   }
+  // 放大时仅保留一张原尺寸图片。切换或退出放大立即中止旧请求，释放像素和临时地址。
+  let nativeView
+  function releaseNative(){
+    if(!nativeView)return
+    const {controller,image,url,card}=nativeView
+    nativeView=null
+    controller.abort()
+    image.remove()
+    image.removeAttribute('src')
+    card.button.classList.remove('has-native')
+    if(url)URL.revokeObjectURL(url)
+    resolution.hidden=true
+  }
+  async function syncNative(){
+    const index=wrap(current)
+    const card=zoom&&active&&items[index].native ? shown.get(index) : null
+    if(card && card===nativeView?.card)return
+    releaseNative()
+    if(!card)return
+    const controller=new AbortController()
+    const {signal}=controller
+    const image=new Image()
+    const view=nativeView={card,controller,image}
+    resolution.disabled=true
+    resolution.hidden=false
+    resolution.textContent='正在加载原图…'
+    try{
+      const blob=await items[index].native(signal,percent=>{
+        if(!signal.aborted)resolution.textContent='正在加载原图 '+percent+'%'
+      })
+      if(signal.aborted)return
+      image.className='river-native'
+      image.alt=card.image.alt
+      image.src=view.url=URL.createObjectURL(blob)
+      await image.decode()
+      if(signal.aborted)return
+      card.button.append(image)
+      card.button.classList.add('has-native')
+      resolution.textContent='原图 · '+image.naturalWidth+' × '+image.naturalHeight
+    }catch{
+      if(signal.aborted)return
+      resolution.textContent='重试加载原图'
+      resolution.disabled=false
+    }
+  }
+  resolution.onclick=()=>{releaseNative();syncNative()}
   // 仅解码看过的高清图。滑走时销毁相框，不取消整本相册的后台下载。
   let sharpTimer, sharpIndex=-1
   async function sharpen(index,card){
@@ -332,12 +380,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     if(!items[index].preview || sharpIndex===index)return
     sharpIndex=index
     clearTimeout(sharpTimer)
-    sharpTimer=setTimeout(async()=>{
-      const card=shown.get(index)
-      // 放大时直接取高清图；普通轮播给预览一秒先行，避免被卡住的小图包挡住。
-      if(!zoom)await Promise.race([card?.previewReady,new Promise(resolve=>setTimeout(resolve,1000))])
-      if(sharpIndex===index && card===shown.get(index))sharpen(index,card)
-    },zoom?0:260)
+    sharpTimer=setTimeout(()=>sharpen(index,shown.get(index)),zoom?0:70)
   }
   function mount(index){
     const button=document.createElement('button')
@@ -360,14 +403,13 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       const {signal}=card.controller
       // 不能让侧边照片只等待预览包；网络断开时也能从已解密的目录填满整条星河。
       const thumb=item.thumb && display(card,item.thumb,1).catch(()=>sharpen(index,card))
-      const preview=(item.preview ? item.preview() : item.decrypt(signal))
-        .then(blob=>display(card,blob,item.preview?2:3))
+      const preview=item.preview ? item.preview() : item.decrypt(signal)
+      preview.then(blob=>display(card,blob,item.preview?2:3))
         .catch(()=>{
           if(signal.aborted)return
           if(item.full)sharpen(index,card)
           else {button.style.visibility='';image.onerror()}
         })
-      card.previewReady=thumb||preview
       if(!thumb && item.full){
         card.fallbackTimer=setTimeout(()=>{if(!card.quality)sharpen(index,card)},2500)
       }
@@ -409,13 +451,15 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       image.style.height=ih+'px'
       style.opacity=alpha
       style.zIndex=String(Math.round(z*100))
-      style.transform=`translate3d(${cx-width/2}px,${yy-height/2}px,0) perspective(1100px) rotateY(${zoom?0:Math.sin(d)*-14}deg) rotateZ(${tilt}deg) scale(${zoom?1:z})`
+      style.transform=zoom
+        ? `translate(${Math.round(cx-width/2)}px,${Math.round(yy-height/2)}px)`
+        : `translate3d(${cx-width/2}px,${yy-height/2}px,0) perspective(1100px) rotateY(${Math.sin(d)*-14}deg) rotateZ(${tilt}deg) scale(${z})`
       style.pointerEvents=alpha>.38?'auto':'none'
-      style.filter=a>1.5&&!zoom?'blur('+Math.min(6,(a-1.5)*2)+'px)':''
       button.tabIndex=index===wrap(current)?0:-1
     }
     for(const [i,c] of shown)if(!keep.has(i)){discard(c);shown.delete(i)}
     requestSharp(wrap(center))
+    syncNative()
   }
 
   function update(){
@@ -458,7 +502,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     if(!drag && !document.hidden){
       const center=shown.get(wrap(current))
       const waiting=center?.button.style.visibility==='hidden'
-      const failed=!!center?.failed && (waiting||zoom)
+      const failed=!!center?.failed && (waiting||zoom) && !center.button.classList.contains('has-native')
       if(loading.hidden===(waiting&&!failed))loading.hidden=!waiting||failed
       if(retry.hidden===failed)retry.hidden=!failed
       if(!paused && !zoom && !waiting && (time+=dt)>=4.4)move(current+1,false,1.85)
@@ -582,7 +626,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       for(const p of ['--haze','--stars','--controls'])root.style.removeProperty(p)
     }
   }
-  // 花束展示时预热着色器与首屏全部 11 张小图（共用已下载的 p0 包），进星河瞬间零闪现。
+  // 花束展示时预热着色器并解码首屏的 11 张照片。
   function prepare(){
     const warm=()=>{
       if(active)return
@@ -608,6 +652,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function close(){
     active=false;drag=null;sky.point(null)
+    releaseNative()
     clearTimeout(sharpTimer)
     sharpIndex=-1
     items.release?.()

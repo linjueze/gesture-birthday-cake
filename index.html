@@ -12,7 +12,7 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    const loadAlbum = () => import('./memories/private.js?v=6')
+    const loadAlbum = () => import('./memories/private.js?v=7')
       .then(({ openAlbum }) => openAlbum(token))
       .catch(() => ({ retry: loadAlbum }));
     window.albumReady = loadAlbum();
@@ -595,7 +595,7 @@
     .gift-card{padding:24px 22px 18px}
   }
 </style>
-<link rel="stylesheet" href="./memories/river.css?v=4">
+<link rel="stylesheet" href="./memories/river.css?v=7">
 </head>
 <body class="intro-open">
 
@@ -754,7 +754,7 @@ const CARD_URL = "./games/";
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
 import { memories as samples } from './memories/photos.js'
-import { createRiver } from './memories/river.js?v=6'
+import { createRiver } from './memories/river.js?v=7'
 const privateView = !!window.albumReady;
 const albumBoot = document.getElementById('boot');
 if (privateView) albumBoot.classList.add('album-loading');
