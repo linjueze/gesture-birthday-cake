@@ -27,15 +27,12 @@
 .river-count span{margin:0 10px;font-size:21px;color:#cfb48a}
 #stardust .river-photo{
   position:absolute;left:0;top:0;display:block;padding:2.6%;border-radius:1.3%;
-  color:#452c25;pointer-events:auto;container-type:inline-size;will-change:transform,opacity;
+  color:#452c25;pointer-events:auto;will-change:transform,opacity;
   background:linear-gradient(146deg,#fffdf5,#fff6e8 75%,#edddc9);
   box-shadow:0 0 0 1px #ffffff55,0 16px 32px #06070c88,0 0 32px #f7b57524,inset 0 -2px 1px #714c281c;
   transform-origin:center;touch-action:none;
 }
 #stardust .river-photo img{width:100%;display:block;object-fit:contain;border-radius:1px;pointer-events:none;background:#221c18}
-.river-caption{display:flex;align-items:center;justify-content:center;padding-top:2.4cqw;gap:3cqw;
-  font:500 5cqw/1.3 STKaiti,KaiTi,"Kaiti SC","Songti SC",serif;letter-spacing:.09em;white-space:nowrap}
-.river-caption:before,.river-caption:after{content:"✦";color:#bb8658;font:3cqw Georgia}
 #stardust .river-return,#stardust .river-cam{
   display:flex;align-items:center;gap:8px;top:4.8%;right:3.5vw;min-height:40px;padding:8px 16px;
   background:#0d0f16aa;backdrop-filter:blur(15px);border:1px solid #ffdaa14d;border-radius:32px;
@@ -60,7 +57,6 @@
 .zoom .river-title,.zoom .river-cam,.zoom .river-help{visibility:hidden}
 #stardust.zoom .river-return{top:12px;right:12px;min-height:36px}
 #stardust.zoom .river-photo{background:none;box-shadow:none;color:var(--cream)}
-#stardust.zoom .river-caption{font-size:min(18px,5cqw)}
 @media(max-width:760px){
   .river-title{top:11%;font-size:23px;gap:10px}
   #stardust .river-return,#stardust .river-cam{font-size:12px;top:max(12px,env(safe-area-inset-top));min-height:34px;padding:6px 10px;gap:4px}
@@ -123,8 +119,6 @@ body:has(#stardust.open.zoom) .cam-card{width:clamp(74px,12vh,var(--preview))}
 @keyframes breathe{from{translate:0 -3px}to{translate:0 4px}}
 #stardust.still .river-deck{animation-play-state:paused}
 #stardust.zoom canvas{opacity:.23}
-#stardust.zoom .river-caption{padding-top:8px}
-#stardust.zoom .river-caption:before,#stardust.zoom .river-caption:after{font-size:12px}
 #stardust.zoom .river-photo:not([tabindex="0"]){visibility:hidden}
 #stardust.zoom .river-photo[tabindex="0"]{animation:reveal .3s ease-out}
 @keyframes reveal{from{scale:.93;opacity:.45}}

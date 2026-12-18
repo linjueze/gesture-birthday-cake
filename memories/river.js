@@ -272,15 +272,12 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     const button=document.createElement('button')
     button.className='river-photo'
     const image=new Image()
-    const label=document.createElement('span')
-    label.className='river-caption'
-    label.textContent=items[index].caption
-    button.append(image,label)
+    button.append(image)
     button.dataset.index=index
     const card={button,image,ratio:1.5}
-    image.alt=items[index].caption
+    image.alt='第 '+(index+1)+' 张照片'
     image.onload=()=>{card.ratio=image.naturalWidth/image.naturalHeight; if(active) draw()}
-    image.onerror=()=>{image.alt=label.textContent='照片暂时无法显示'}
+    image.onerror=()=>{image.alt='照片暂时无法显示'}
     const item=items[index]
     if(item.decrypt){
       card.controller=new AbortController()
@@ -312,10 +309,10 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       const d=center+offset-progress, a=Math.abs(d)
       const [x,y,z]=project(path,d)
       const maxHeight=h*(path===mobile?.355:.53)
-      const width=zoom?Math.min(w*.94,(h*.76-30)*ratio,Math.max(140,h-172)*ratio):Math.min(base,maxHeight/(.948/ratio+.14))
+      const width=zoom?Math.min(w*.94,h*.76*ratio,Math.max(140,h-172)*ratio):Math.min(base,maxHeight/(.948/ratio+.052))
       const pad=zoom?0:width*.026
       const ih=(width-2*pad)/ratio
-      const height=ih+pad*2+(zoom?Math.min(30,width*.09):width*.085)
+      const height=ih+pad*2
       const tilt=zoom?0:Math.sin(index*7.2-.65)*3.2+Math.sin(d*1.9)*9
       const cx=w*(.5+x), yy=cy+h*y
       const alpha=zoom?(index===wrap(current)?1:0):Math.max(0,Math.min(1,1.16-a*.218))
