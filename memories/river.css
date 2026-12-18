@@ -1,0 +1,156 @@
+#stardust{
+  --cream:#fff3df; --gold:#ffcf8a;
+  position:fixed;inset:0;z-index:7;isolation:isolate;overflow:hidden;
+  color:var(--cream);font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif;
+  user-select:none;touch-action:none;opacity:0;visibility:hidden;
+  transition:opacity .68s,visibility 0s .7s;
+}
+#stardust *{box-sizing:border-box}
+#stardust.open{opacity:1;visibility:visible;transition:opacity .75s}
+#stardust button{border:none;background:none;color:inherit;padding:0;font:inherit;cursor:pointer;touch-action:manipulation}
+#stardust button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+#stardust svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#stardust canvas,.river-deck{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.river-deck{transition:transform .85s cubic-bezier(.25,.65,.28,1);transform:scale(.08)}
+.open .river-deck{transform:scale(1)}
+.river-title,.river-tools,.river-count,.river-return,.river-cam,.river-help{position:absolute;z-index:3}
+.river-title{
+  top:5%;left:50%;transform:translateX(-50%);font:500 clamp(22px,3.7vh,42px)/1.2 STKaiti,KaiTi,"Songti SC",serif;
+  text-shadow:0 0 22px #ffc37588;letter-spacing:.32em;text-indent:.32em;white-space:nowrap;
+  display:flex;align-items:center;gap:16px;pointer-events:none
+}
+.river-title i{display:flex;align-items:center;gap:6px;font:15px Georgia;color:var(--gold);letter-spacing:0;text-indent:0}
+.river-title i:before{content:"";width:clamp(26px,5vw,80px);height:1px;background:linear-gradient(90deg,transparent,#ffc677b3)}
+.river-title i:last-child{transform:scaleX(-1)}
+.river-count{left:4vw;bottom:7%;font:italic 20px Georgia,serif;color:#e0cab0;font-variant-numeric:tabular-nums}
+.river-count b{font:italic 38px Georgia,serif;color:var(--cream)}
+.river-count span{margin:0 10px;font-size:21px;color:#cfb48a}
+#stardust .river-photo{
+  position:absolute;left:0;top:0;display:block;padding:2.6%;border-radius:1.3%;
+  color:#452c25;pointer-events:auto;container-type:inline-size;will-change:transform,opacity;
+  background:linear-gradient(146deg,#fffdf5,#fff6e8 75%,#edddc9);
+  box-shadow:0 0 0 1px #ffffff55,0 16px 32px #06070c88,0 0 32px #f7b57524,inset 0 -2px 1px #714c281c;
+  transform-origin:center;touch-action:none;
+}
+#stardust .river-photo img{width:100%;display:block;object-fit:contain;border-radius:1px;pointer-events:none;background:#221c18}
+.river-caption{display:flex;align-items:center;justify-content:center;padding-top:2.4cqw;gap:3cqw;
+  font:500 5cqw/1.3 STKaiti,KaiTi,"Kaiti SC","Songti SC",serif;letter-spacing:.09em;white-space:nowrap}
+.river-caption:before,.river-caption:after{content:"✦";color:#bb8658;font:3cqw Georgia}
+#stardust .river-return,#stardust .river-cam{
+  display:flex;align-items:center;gap:8px;top:4.8%;right:3.5vw;min-height:40px;padding:8px 16px;
+  background:#0d0f16aa;backdrop-filter:blur(15px);border:1px solid #ffdaa14d;border-radius:32px;
+  font-size:13px;letter-spacing:.06em
+}
+#stardust .river-cam{left:3.5vw;right:auto}
+#stardust .river-cam svg,#stardust .river-return svg{width:17px;height:17px}
+.river-tools{left:50%;bottom:max(5%,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:17px}
+#stardust .river-tools button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;transition:background .2s}
+#stardust .river-tools .river-play{background:#ffcf8a;color:#412914;width:52px;height:52px;box-shadow:0 0 25px #ffcb772b}
+#stardust .river-play svg{fill:currentColor;stroke:none}
+#stardust .river-tools button:hover,#stardust .river-return:hover,#stardust .river-cam:hover{background:#ffdb9e33}
+#stardust .river-tools .river-play:hover{background:#ffefcb}
+.river-help{right:4vw;bottom:7%;color:#fff3dfbf;font-size:13px;letter-spacing:.08em;pointer-events:none}
+#stardust input{
+  position:absolute;bottom:0;left:4%;width:92%;height:28px;margin:0;cursor:pointer;
+  appearance:none;background:linear-gradient(to right,#ffdb9d var(--progress),#ffebcd30 var(--progress)) center/100% 2px no-repeat;z-index:4;
+}
+#stardust input::-webkit-slider-thumb{appearance:none;background:#ffebbc;width:9px;height:9px;transform:rotate(45deg);box-shadow:0 0 11px #ffd192}
+#stardust input::-moz-range-thumb{background:#ffebbc;width:9px;height:9px;transform:rotate(45deg);border:none}
+
+.zoom .river-title,.zoom .river-cam,.zoom .river-help{visibility:hidden}
+#stardust.zoom .river-return{top:12px;right:12px;min-height:36px}
+#stardust.zoom .river-photo{background:none;box-shadow:none;color:var(--cream)}
+#stardust.zoom .river-caption{font-size:min(18px,5cqw)}
+@media(max-width:760px){
+  .river-title{top:11%;font-size:23px;gap:10px}
+  #stardust .river-return,#stardust .river-cam{font-size:12px;top:max(12px,env(safe-area-inset-top));min-height:34px;padding:6px 10px;gap:4px}
+  .river-count{bottom:6.3%;left:5%;font-size:14px}
+  .river-count b{font-size:24px}
+  .river-count span{margin:0 5px;font-size:15px}
+  .river-tools{gap:6px;bottom:5%}
+  #stardust .river-tools .river-play{width:44px;height:44px}
+  .river-help{bottom:13%;left:0;text-align:center;right:0;font-size:11px;letter-spacing:.12em}
+  #stardust input{bottom:env(safe-area-inset-bottom)}
+}
+@media(max-height:540px){
+  .river-title{top:4%;font-size:18px}
+  #stardust .river-return,#stardust .river-cam{top:9px;font-size:11px;min-height:30px;padding:5px 10px}
+  .river-tools,.river-count{bottom:18px}
+  .river-count b{font-size:24px}
+  #stardust .river-tools .river-play{width:36px;height:36px}
+  .river-help{display:none}
+}
+
+/* 保留原来的镜头和骨架画布，星河模式仅把预览缩到左上角。 */
+body:has(#stardust.open) .ui{z-index:8}
+body:has(#stardust.open) .ui > :not(.cam-card){
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .26s,visibility 0s .26s;
+}
+body.cam-open #stardust .river-cam{display:none}
+body:has(#stardust.open) .cam-card{
+  --preview:clamp(106px,min(15vw,18vh),178px);
+  width:var(--preview);right:auto;left:max(2vw,env(safe-area-inset-left));
+  top:max(2vh,env(safe-area-inset-top));padding:3px;
+  border-radius:15px;border-color:#ffcf8a66;transform-origin:top left;
+  background:#0d0f16cc;box-shadow:0 5px 24px #0007;
+}
+body:has(#stardust.open) .cam-stage{aspect-ratio:4/3;border-radius:11px}
+body:has(#stardust.open) .cam-card :is(.meters,.status,.cam-head > span,.cam-placeholder span){display:none}
+body:has(#stardust.open) .cam-placeholder{font-size:10px}
+body:has(#stardust.open) .cam-head{
+  position:absolute;inset:4px 4px auto;z-index:1;margin:0;pointer-events:none;
+}
+body:has(#stardust.open) .cam-head-right{width:100%;justify-content:space-between}
+body:has(#stardust.open) .cam-close{
+  pointer-events:auto;width:28px;height:28px;font-size:17px;background:#06070cbf;
+}
+body:has(#stardust.open) #cam-dot{margin-left:8px;outline:2px solid #06070c66}
+@media(max-width:760px){
+  body:has(#stardust.open) .cam-card{
+    --preview:clamp(80px,min(26vw,13vh),112px);
+    left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));
+  }
+  body.cam-open #stardust .river-title i{display:none}
+}
+@media(max-height:540px){
+  body:has(#stardust.open) .cam-card{--preview:clamp(74px,22vh,100px);top:max(8px,env(safe-area-inset-top))}
+}
+body:has(#stardust.open.zoom) .cam-card{width:clamp(74px,12vh,var(--preview))}
+@media(prefers-reduced-motion:reduce){#stardust,.river-deck{transition:none}}
+
+#stardust .river-deck{animation:breathe 8s ease-in-out infinite alternate}
+@keyframes breathe{from{translate:0 -3px}to{translate:0 4px}}
+#stardust.still .river-deck{animation-play-state:paused}
+#stardust.zoom canvas{opacity:.23}
+#stardust.zoom .river-caption{padding-top:8px}
+#stardust.zoom .river-caption:before,#stardust.zoom .river-caption:after{font-size:12px}
+#stardust.zoom .river-photo:not([tabindex="0"]){visibility:hidden}
+#stardust.zoom .river-photo[tabindex="0"]{animation:reveal .3s ease-out}
+@keyframes reveal{from{scale:.93;opacity:.45}}
+body:has(#stardust.open) .toast{z-index:8}
+@media(prefers-reduced-motion:reduce){
+
+  #stardust .river-deck,#stardust.zoom .river-photo[tabindex="0"]{animation:none}
+}
+@media(max-height:540px) and (max-width:760px){.river-title{top:5%;font-size:16px}}
+
+/* 跨画布交接期间，背景、星轨、相纸、按钮各自跟随同一时间轴。 */
+#stardust::before{
+  content:"";position:absolute;inset:0;opacity:var(--haze,1);pointer-events:none;
+  background:radial-gradient(ellipse at 50% 46%,#06070cb8 36%,#06070cf5 95%),
+    radial-gradient(ellipse at 50% 50%,#ffbf7210,transparent 65%);
+}
+#stardust.zoom::before{background:#06070cf7}
+#stardust.crossing,#stardust.crossing .river-deck{transition:none}
+#stardust.crossing .river-deck{animation-play-state:paused}
+#stardust.crossing canvas{opacity:var(--stars)}
+#stardust.crossing.zoom canvas{opacity:calc(.23 * var(--stars))}
+#stardust.crossing > :not(canvas,.river-deck){opacity:var(--controls)}
+#stardust .dissolving .river-photo{
+  mask-image:radial-gradient(ellipse farthest-corner,#000 calc(var(--cut) - 10%),transparent calc(var(--cut) + 10%));
+  -webkit-mask-image:radial-gradient(ellipse farthest-corner,#000 calc(var(--cut) - 10%),transparent calc(var(--cut) + 10%));
+}
+#stardust.finished{transition:none;visibility:hidden;opacity:0}
+body:has(#stardust.crossing) #scene{pointer-events:none}
+body:has(#stardust.finished) .ui > :not(.cam-card){transition:opacity .45s}

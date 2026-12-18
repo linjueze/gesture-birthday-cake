@@ -450,19 +450,6 @@
     pointer-events:none !important;
   }
 
-  /* ---------- 悬停照片时的 caption 胶囊 ---------- */
-  .photo-tip{
-    position:fixed;z-index:5;pointer-events:none;
-    transform:translate(-50%,-140%) scale(.94);
-    padding:7px 15px;border-radius:999px;white-space:nowrap;
-    background:rgba(20,16,12,.78);border:1px solid rgba(255,214,160,.35);
-    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-    font-size:12px;letter-spacing:.04em;color:#ffe9c9;
-    box-shadow:0 10px 28px rgba(0,0,0,.5),0 0 20px rgba(255,180,90,.16);
-    opacity:0;transition:opacity .25s ease,transform .25s ease;
-  }
-  .photo-tip.show{opacity:1;transform:translate(-50%,-160%) scale(1)}
-
   /* ============================================================
      庆祝转场
      ============================================================ */
@@ -592,6 +579,7 @@
     .gift-card{padding:24px 22px 18px}
   }
 </style>
+<link rel="stylesheet" href="./memories/river.css">
 </head>
 <body class="intro-open">
 
@@ -688,9 +676,6 @@
 <!-- 轻提示（未展开摄像头面板时展示状态提示） -->
 <div class="toast" id="toast"></div>
 
-<!-- 悬停照片时的 caption 胶囊 -->
-<div class="photo-tip" id="photo-tip"></div>
-
 <!-- 开场惊喜封面：解锁音频并开启仪式 -->
 <div class="intro" id="intro">
   <div class="intro-card">
@@ -760,14 +745,10 @@ const SITE_BRAND = {
 const CARD_URL = "./games/";
 
 /* ============================================================================
-   ★★★  环绕照片：换成自己的图片即可（url 留空或加载失败自动降级为暖色卡片） ★★★
+   ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
-const MEMORY_PHOTOS = [
-  { url: "https://picsum.photos/seed/cake-01/720/540", caption: "那年冬天的第一块蛋糕" },
-  { url: "https://picsum.photos/seed/cake-02/720/540", caption: "一起吹过的蜡烛" },
-  { url: "https://picsum.photos/seed/cake-03/720/540", caption: "笑得最开心的一次" },
-  { url: "https://picsum.photos/seed/cake-04/720/540", caption: "还没讲完的故事" }
-];
+import { memories as MEMORY_PHOTOS } from './memories/photos.js'
+import { createRiver } from './memories/river.js'
 
 const TRANSITION = {
   hold: 2500,
@@ -883,7 +864,6 @@ const ritual = {
   holdThumb: 0,           // 👍🏻 点赞保持
   holdFinger: 0,          // ☝🏻 比 1 保持
   wishSeq: 0,             // 许愿反馈动画进度（秒）
-  photoOut: 0,            // 照片淡出进度 0..1
   blowScore: 0,           // 持续吹气累计
   leaving: false
 };
@@ -1520,6 +1500,12 @@ cakeGeo.setAttribute('aAge21Size', new THREE.BufferAttribute(age21Targets.size, 
 /* ============================================================================
    4. 着色器
    ========================================================================== */
+// 进场是星轨目标，退场是当前照片上的采样点。两次复用同一对缓冲区。
+const landing = new THREE.BufferAttribute(new Float32Array(PARTICLE_N*3),3);
+const ink = new THREE.BufferAttribute(new Float32Array(PARTICLE_N*3),3);
+cakeGeo.setAttribute('aLanding',landing);
+cakeGeo.setAttribute('aInk',ink);
+
 const CAKE_VERT = /* glsl */`
 uniform float uTime;
 uniform float uSpread;
@@ -1534,6 +1520,11 @@ uniform float uAir;      // 吹气强度：让火焰随气流摇曳
 uniform float uAge21;    // 0=非21 1=发光数字21
 uniform float uBouquet;  // 0=非花束 1=花束
 
+uniform float uPass;
+uniform float uPassTime;
+uniform float uAspect;
+attribute vec3 aLanding;
+attribute vec3 aInk;
 attribute vec3 aScatter;
 attribute vec3 aColor;
 attribute float aSize;
@@ -1638,6 +1629,43 @@ void main() {
   vColor = col;
   vAlpha = alpha;
   vBouquet = clamp(uBouquet + uAge21 * 0.72, 0.0, 1.0);
+  // 形态在世界空间中继续运动，只有过渡阶段沿屏幕轨道飞行。
+  if (uPass != 0.0) {
+    bool arriving = uPass > 0.0;
+    float delay = aLanding.z;
+    // 上层与烛芯晚些落定，让轮廓从底部逐层显现。
+    float tier = clamp(position.y/2.1,0.,1.);
+    float duration = arriving ? .57 : mix(.39,.55,tier);
+    float t = clamp((uPassTime-delay)/duration,0.0,1.0);
+    float f = t*t*(3.0-2.0*t);
+    float travel = arriving ? f : 1.0-f;
+    float arc = 4.0*f*(1.0-f);
+    vec2 home = gl_Position.xy / gl_Position.w;
+    vec2 destination = aLanding.xy;
+    vec2 xy = mix(home,destination,travel);
+    // 绕深度轴旋转，少量惯性和上浮让每一束光走不同的弧线。
+    float phase = 6.283185*aSeed;
+    float turn = arc*(.36+.36*sin(phase)+.12*cos(3.0*phase));
+    vec2 unit = vec2(min(1.,1./uAspect),min(1.,uAspect));
+    vec2 local = xy/unit;
+    xy = unit*mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*local;
+    vec2 curl = vec2(cos(phase+2.0*t),sin(phase+2.0*t));
+    xy += arc*unit*(curl*(.10+.26*fract(aSeed*37.)) + vec2(0.,.12));
+    gl_Position.xy = xy * gl_Position.w;
+    float starSize = uPixelRatio*(2.1+2.3*aSeed);
+    gl_PointSize = mix(gl_PointSize,starSize,travel)+arc*uPixelRatio*.8;
+    vec3 dust = arriving ? aInk : mix(aInk,vec3(1.,.79,.49),.28);
+    vColor = mix(col,dust,travel);
+    vColor = mix(vColor,vec3(1.,.80,.52),arc*.64);
+    vBouquet = mix(vBouquet,.88,travel);
+    vAlpha = mix(alpha,arriving ? .59 : .49,travel);
+    if(arriving){
+      vAlpha *= 1.-smoothstep(.56,.88,uPassTime);
+    }else{
+      vAlpha *= smoothstep(delay-.035,delay+.035,uPassTime);
+    }
+  }
+
 }
 `;
 
@@ -1673,6 +1701,9 @@ const cakeMat = new THREE.ShaderMaterial({
     uSmokeT: { value: 0 },
     uAir: { value: 0 },
     uAge21: { value: 0 },
+    uPass: { value: 0 },
+    uPassTime: { value: 0 },
+    uAspect: { value: 1 },
     uBouquet: { value: 0 }
   },
   vertexShader: CAKE_VERT,
@@ -1850,367 +1881,12 @@ for (let i = 0; i < 2; i++) {
 }
 
 /* ============================================================================
-   7. 环绕照片（质感版）
+   7. 时光星河
    ========================================================================== */
-const photoGroup = new THREE.Group();
-photoGroup.visible = false;
-scene.add(photoGroup);
-
-/* ============================================================================
-   7. 3D 拍立得照片星环
-   ---------------------------------------------------------------------------
-   · 2× 高清画布 1024×820，各向异性过滤，近景文字锐利
-   · 实体厚相纸：香槟金背板 + 象牙白纸纹 + 内凹压痕 + 烫金细线
-   · 照片电影感调色（暖金柔光 + 椭圆暗角）+ 光面覆膜扫光
-   · 点击任意照片 → 飞到镜头正前方特写，其余后退淡化
-   ========================================================================== */
-const CARD_W = 1024;
-const CARD_H = 820;
-/** 卡片在世界里的尺寸（宽高比与画布一致） */
-const CARD_SIZE_W = 1.42;
-const CARD_SIZE_H = CARD_SIZE_W * (CARD_H / CARD_W);      // ≈ 1.137
-const CARD_GEO = new THREE.PlaneGeometry(CARD_SIZE_W, CARD_SIZE_H);
-
-/** 相片区几何（画布像素） */
-const PAD = 44;
-const PH_X = PAD;
-const PH_Y = PAD;
-const PH_W = CARD_W - PAD * 2;        // 936
-const PH_H = 568;
-const CAP_Y = 704;                    // 底部留白区的配文基线
-
-const FOCUS_DIST = 2.45;              // 特写时卡片到相机的距离
-const FOCUS_SCALE = 1.58;             // 特写放大倍率
-
-const photos = [];
-let photosActive = false;
-let focusedCard = null;               // 正在特写的那张
-
-/* ---------------- 纸纹颗粒（一次性生成，平铺使用） ---------------- */
-function makeGrainCanvas() {
-  const s = 256;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = s;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(s, s);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = 128 + (Math.random() - 0.5) * 30;
-    d[i] = d[i + 1] = d[i + 2] = v;
-    d[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  return cv;
-}
-const paperGrain = makeGrainCanvas();
-
-/* ---------------- 光面扫光贴图（每张卡一份，便于各自错相位） ---------------- */
-function makeSheenTexture() {
-  const s = 256;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = s;
-  const ctx = cv.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, s, s);
-  g.addColorStop(0.00, 'rgba(255,255,255,0)');
-  g.addColorStop(0.36, 'rgba(255,255,255,0)');
-  g.addColorStop(0.50, 'rgba(255,250,236,0.9)');
-  g.addColorStop(0.64, 'rgba(255,255,255,0)');
-  g.addColorStop(1.00, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, s, s);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-/** 手写字间距（不依赖 ctx.letterSpacing 的兼容性） */
-function drawSpaced(ctx, text, x, y, spacing) {
-  let cx = x;
-  for (const ch of text) {
-    ctx.fillText(ch, cx, y);
-    cx += ctx.measureText(ch).width + spacing;
-  }
-}
-
-/** 画一张实体拍立得相纸 */
-function paintCard(cv, ctx, img, caption, index) {
-  const W = CARD_W, H = CARD_H;
-  ctx.clearRect(0, 0, W, H);
-
-  /* —— 1. 象牙白相纸底 —— */
-  const paper = ctx.createLinearGradient(W * 0.10, 0, W * 0.90, H);
-  paper.addColorStop(0.00, '#fcf9f2');
-  paper.addColorStop(0.48, '#f3eadb');
-  paper.addColorStop(1.00, '#e8dcc6');
-  roundRect(ctx, 2, 2, W - 4, H - 4, 26);
-  ctx.fillStyle = paper;
-  ctx.fill();
-
-  /* —— 2. 纸张纤维颗粒 —— */
-  ctx.save();
-  roundRect(ctx, 2, 2, W - 4, H - 4, 26);
-  ctx.clip();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = 0.40;
-  ctx.fillStyle = ctx.createPattern(paperGrain, 'repeat');
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
-
-  /* —— 3. 外缘高光 + 香槟烫金内描边 —— */
-  roundRect(ctx, 3.5, 3.5, W - 7, H - 7, 25);
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  roundRect(ctx, 15, 15, W - 30, H - 30, 19);
-  ctx.strokeStyle = 'rgba(190,155,95,0.50)';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  /* —— 4. 相片区 —— */
-  ctx.save();
-  roundRect(ctx, PH_X, PH_Y, PH_W, PH_H, 10);
-  ctx.clip();
-
-  if (img) {
-    const sr = img.width / img.height;
-    const dr = PH_W / PH_H;
-    let sw, sh, sx, sy;
-    if (sr > dr) { sh = img.height; sw = sh * dr; sx = (img.width - sw) / 2; sy = 0; }
-    else { sw = img.width; sh = sw / dr; sx = 0; sy = (img.height - sh) / 2; }
-    ctx.drawImage(img, sx, sy, sw, sh, PH_X, PH_Y, PH_W, PH_H);
-  } else {
-    const g = ctx.createRadialGradient(
-      PH_X + PH_W / 2, PH_Y + PH_H * 0.42, 20,
-      PH_X + PH_W / 2, PH_Y + PH_H * 0.42, PH_W * 0.55);
-    g.addColorStop(0, '#ffcf8a');
-    g.addColorStop(0.45, '#c9782f');
-    g.addColorStop(1, '#4a2a12');
-    ctx.fillStyle = g;
-    ctx.fillRect(PH_X, PH_Y, PH_W, PH_H);
-
-    ctx.fillStyle = 'rgba(255,246,226,0.92)';
-    ctx.font = '600 84px "PingFang SC","Microsoft YaHei",serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✦', PH_X + PH_W / 2, PH_Y + PH_H * 0.42);
-    ctx.font = '500 34px "PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.fillStyle = 'rgba(255,246,226,0.6)';
-    ctx.fillText('回忆加载中', PH_X + PH_W / 2, PH_Y + PH_H * 0.66);
-  }
-
-  /* —— 5. 电影感调色：极淡暖金柔光 —— */
-  ctx.globalCompositeOperation = 'soft-light';
-  const warm = ctx.createLinearGradient(0, PH_Y, 0, PH_Y + PH_H);
-  warm.addColorStop(0, 'rgba(255,214,150,0.55)');
-  warm.addColorStop(1, 'rgba(255,168,88,0.35)');
-  ctx.fillStyle = warm;
-  ctx.fillRect(PH_X, PH_Y, PH_W, PH_H);
-  ctx.globalCompositeOperation = 'source-over';
-
-  /* —— 6. 四角自然暗角（椭圆，替代原来生硬的底部黑条） —— */
-  ctx.save();
-  ctx.translate(PH_X + PH_W / 2, PH_Y + PH_H / 2);
-  ctx.scale(1, PH_H / PH_W);
-  const R = PH_W * 0.62;
-  const vig = ctx.createRadialGradient(0, 0, R * 0.52, 0, 0, R);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(26,14,6,0.40)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(-PH_W / 2, -PH_W / 2, PH_W, PH_W);
-  ctx.restore();
-
-  /* —— 7. 内凹压痕：上/左偏深，下/右微亮 —— */
-  const DK = 30;
-  let gs;
-  gs = ctx.createLinearGradient(0, PH_Y, 0, PH_Y + DK);
-  gs.addColorStop(0, 'rgba(48,32,16,0.42)');
-  gs.addColorStop(1, 'rgba(48,32,16,0)');
-  ctx.fillStyle = gs;
-  ctx.fillRect(PH_X, PH_Y, PH_W, DK);
-
-  gs = ctx.createLinearGradient(PH_X, 0, PH_X + DK, 0);
-  gs.addColorStop(0, 'rgba(48,32,16,0.34)');
-  gs.addColorStop(1, 'rgba(48,32,16,0)');
-  ctx.fillStyle = gs;
-  ctx.fillRect(PH_X, PH_Y, DK, PH_H);
-
-  gs = ctx.createLinearGradient(0, PH_Y + PH_H, 0, PH_Y + PH_H - DK * 0.8);
-  gs.addColorStop(0, 'rgba(255,248,232,0.30)');
-  gs.addColorStop(1, 'rgba(255,248,232,0)');
-  ctx.fillStyle = gs;
-  ctx.fillRect(PH_X, PH_Y + PH_H - DK * 0.8, PH_W, DK * 0.8);
-
-  gs = ctx.createLinearGradient(PH_X + PH_W, 0, PH_X + PH_W - DK * 0.8, 0);
-  gs.addColorStop(0, 'rgba(255,248,232,0.24)');
-  gs.addColorStop(1, 'rgba(255,248,232,0)');
-  ctx.fillStyle = gs;
-  ctx.fillRect(PH_X + PH_W - DK * 0.8, PH_Y, DK * 0.8, PH_H);
-
-  ctx.restore();
-
-  /* —— 8. 相片边缘烫金细线 —— */
-  roundRect(ctx, PH_X + 0.5, PH_Y + 0.5, PH_W - 1, PH_H - 1, 10);
-  ctx.strokeStyle = 'rgba(176,140,84,0.55)';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  /* —— 9. 底部留白区：衬线配文 + 香槟金编号 —— */
-  const cap = (caption || '').slice(0, 18);
-  if (cap) {
-    ctx.fillStyle = '#3d2c1e';
-    ctx.font = '500 38px "STKaiti","Kaiti SC","Songti SC","Noto Serif SC",Georgia,serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    drawSpaced(ctx, cap, PH_X + 10, CAP_Y, 3);
-  }
-
-  ctx.fillStyle = 'rgba(178,142,88,0.92)';
-  ctx.font = '500 24px "PingFang SC","Songti SC",Georgia,serif';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('✦ ' + String(((index | 0) + 1)).padStart(2, '0'), CARD_W - PH_X - 10, CAP_Y);
-}
-
-/** 悬停高亮用的描边贴图（所有卡片共用一张） */
-function makeFrameGlowTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = CARD_W;
-  cv.height = CARD_H;
-  const ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, CARD_W, CARD_H);
-  roundRect(ctx, 6, 6, CARD_W - 12, CARD_H - 12, 24);
-  ctx.strokeStyle = 'rgba(255,235,200,1)';
-  ctx.lineWidth = 12;
-  ctx.shadowColor = 'rgba(255,200,120,1)';
-  ctx.shadowBlur = 40;
-  ctx.stroke();
-  ctx.stroke();
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-const frameGlowTex = makeFrameGlowTexture();
-
-function createPhotoCard(item, index) {
-  const cv = document.createElement('canvas');
-  cv.width = CARD_W;
-  cv.height = CARD_H;
-  const ctx = cv.getContext('2d');
-  paintCard(cv, ctx, null, item.caption, index);
-
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
-  // 卡片本体：圆角靠 alphaTest 裁切，接近不透明时才开深度写入
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    alphaTest: 0.32,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-    opacity: 0
-  });
-  const mesh = new THREE.Mesh(CARD_GEO, mat);
-  mesh.renderOrder = 3;
-
-  // 厚卡纸背板：香槟金，给卡片真实厚度并挡住背后的星空粒子
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(CARD_SIZE_W * 0.952, CARD_SIZE_H * 0.962, 0.024),
-    new THREE.MeshBasicMaterial({ color: 0xc9a878, toneMapped: false })
-  );
-  board.position.z = -0.014;
-  mesh.add(board);
-
-  // 背后柔光
-  const haloMat = new THREE.MeshBasicMaterial({
-    map: glowTex, color: 0xffb86a, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0
-  });
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.2), haloMat);
-  halo.position.z = -0.055;
-  mesh.add(halo);
-
-  // 悬停高光边框
-  const glowMat = new THREE.MeshBasicMaterial({
-    map: frameGlowTex, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.1
-  });
-  const glow = new THREE.Mesh(CARD_GEO, glowMat);
-  glow.position.z = 0.004;
-  mesh.add(glow);
-
-  // 光面覆膜扫光：只覆盖相片区
-  const sheenTex = makeSheenTexture();
-  const sheenMat = new THREE.MeshBasicMaterial({
-    map: sheenTex, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0
-  });
-  const sheenW = (PH_W / CARD_W) * CARD_SIZE_W;
-  const sheenH = (PH_H / CARD_H) * CARD_SIZE_H;
-  const sheenY = (0.5 - (PH_Y + PH_H / 2) / CARD_H) * CARD_SIZE_H;
-  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(sheenW, sheenH), sheenMat);
-  sheen.position.set(0, sheenY, 0.006);
-  mesh.add(sheen);
-
-  const card = {
-    index, item, canvas: cv, ctx, tex, mesh, mat,
-    board, haloMat, glowMat, sheenMat, sheenTex,
-    angle0: (index / MEMORY_PHOTOS.length) * Math.PI * 2,
-    radius: 4.20 + (index % 2) * 0.30,
-    y0: 1.55 + (index % 2) * 0.50,        // 1.55 / 2.05，抬高避免被底部栏遮挡
-    speed: 0.30,
-    appear: 0,
-    hover: 0,
-    focus: 0,
-    appearAt: 0,
-    imageOk: false
-  };
-
-  mesh.userData.card = card;
-  photoGroup.add(mesh);
-  return card;
-}
-
-function loadPhotoImage(card) {
-  const url = (card.item.url || '').trim();
-  if (!url) return;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  let done = false;
-  const finish = ok => {
-    if (done) return;
-    done = true;
-    card.imageOk = !!(ok && img.naturalWidth);
-    if (card.imageOk) {
-      paintCard(card.canvas, card.ctx, img, card.item.caption, card.index);
-      card.tex.needsUpdate = true;
-    }
-  };
-  img.onload = () => finish(true);
-  img.onerror = () => finish(false);
-  setTimeout(() => finish(false), 8000);
-  img.src = url;
-}
-
-MEMORY_PHOTOS.forEach((item, i) => {
-  const card = createPhotoCard(item, i);
-  photos.push(card);
-  loadPhotoImage(card);
+const river = createRiver(MEMORY_PHOTOS, {
+  onReturn: () => gatherBack('按钮'),
+  onPhoto: () => SoundEngine.sfxPhotoClick(),
+  onCamera: () => cameraOn ? stopCamera() : startCamera()
 });
 
 /* ============================================================================
@@ -2234,7 +1910,6 @@ const ritualEl = $('ritual');
 const giftCardEl = $('gift-card');
 const giftMaskEl = $('gift-mask');
 const giftBarEl = $('gift-bar');
-const photoTipEl = $('photo-tip');
 const wishScreenEl = $('wish-screen');
 const wishTextEl = $('wish-text');
 const wishBarEl = $('wish-bar');
@@ -2460,29 +2135,6 @@ let dragging = false;
 let lastX = 0, lastY = 0;
 let dragDist = 0;
 let downTime = 0;
-let pointerX = 0, pointerY = 0;
-
-const raycaster = new THREE.Raycaster();
-const pointerNDC = new THREE.Vector2(-10, -10);
-let hoveredCard = null;
-
-/* 照片轨道 / 特写用的临时向量（避免每帧分配） */
-const _camFwd = new THREE.Vector3();
-const _focusPos = new THREE.Vector3();
-const _orbitPos = new THREE.Vector3();
-
-function setNDC(clientX, clientY) {
-  pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
-  pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
-}
-
-function pickPhoto(clientX, clientY) {
-  if (!photosActive) return null;
-  setNDC(clientX, clientY);
-  raycaster.setFromCamera(pointerNDC, camera);
-  const hits = raycaster.intersectObjects(photoGroup.children, false);
-  return hits.length ? hits[0].object.userData.card : null;
-}
 
 canvas.addEventListener('pointerdown', e => {
   dragging = true;
@@ -2490,16 +2142,11 @@ canvas.addEventListener('pointerdown', e => {
   downTime = performance.now();
   lastX = e.clientX;
   lastY = e.clientY;
-  pointerX = e.clientX;
-  pointerY = e.clientY;
   canvas.classList.add('dragging');
   try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
 });
 
 canvas.addEventListener('pointermove', e => {
-  pointerX = e.clientX;
-  pointerY = e.clientY;
-  setNDC(e.clientX, e.clientY);
   if (!dragging) return;
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
@@ -2526,20 +2173,6 @@ function endDrag(e) {
   try { canvas.releasePointerCapture?.(e?.pointerId); } catch (_) {}
 
   if (dragDist < 8 && performance.now() - downTime < 450) {
-    const card = e ? pickPhoto(e.clientX, e.clientY) : null;
-
-    // 点照片 → 特写 / 再点同一张或点空白 → 归位
-    if (card) {
-      focusedCard = (focusedCard === card) ? null : card;
-      SoundEngine.sfxPhotoClick();
-      return;
-    }
-    if (focusedCard) {
-      focusedCard = null;
-      SoundEngine.sfxPhotoClick();
-      return;
-    }
-
     if (ritual.stage === 'unlit' && e && nearCandle(e)) { igniteCandle('点击蜡烛'); return; }
     if (ritual.stage === 'ready' && e && nearCandle(e)) { blowOut('点击蜡烛'); return; }
 
@@ -2557,7 +2190,6 @@ canvas.addEventListener('wheel', e => {
 // Esc 退出照片特写 / Shift+D 切换左下角 FPS 调试显示
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (focusedCard) focusedCard = null;
     if (sceneToolsEl.classList.contains('open')) {
       sceneToolsEl.classList.remove('open');
       btnSceneToggle.setAttribute('aria-expanded', 'false');
@@ -2622,7 +2254,7 @@ function setCamUI(on) {
   dotEl.className = 'dot' + (on ? ' live' : '');
   camPlaceholder.style.display = on ? 'none' : 'flex';
   hintEl.textContent = on
-    ? '🫰 单手比心 21 · ✌🏻 变花束 · ☝🏻 展照片 · 👍🏻 回蛋糕 · 🌬️ 吹蜡烛'
+    ? '🫰 单手比心 21 · ✌🏻 变花束 · ☝🏻 看照片 · 👍🏻 回蛋糕 · 🌬️ 吹蜡烛'
     : '拖拽旋转 · 滚轮缩放 · 点击画面切换扩散 / 聚拢';
 }
 
@@ -2815,8 +2447,8 @@ function analyzeHand(lm) {
   gesture.openness = damp(gesture.openness, opennessRaw, 9, 1 / 30);
   gesture.pinch = damp(gesture.pinch, pinchRaw, 9, 1 / 30);
 
-  // 21 / 花束 / 照片星环阶段锁定形态，不插手扩散；其余阶段捏合时主动聚拢成蛋糕
-  const shapeStages = ritual.stage === 'lit' || ritual.stage === 'age21' || ritual.stage === 'bouquet' || ritual.stage === 'posed';
+  // 21 / 花束 / 时光星河阶段锁定形态，不插手扩散；其余阶段捏合时主动聚拢成蛋糕
+  const shapeStages = !!passage || ritual.stage === 'lit' || ritual.stage === 'age21' || ritual.stage === 'bouquet' || ritual.stage === 'posed';
   if (!shapeStages) {
     const openSpread = clamp01((gesture.openness - 0.32) / 0.56);
     if (gesture.pinch >= 0.52) {
@@ -2839,7 +2471,7 @@ function analyzeHand(lm) {
     state.viewPitchTarget = clamp(0.18 + (cy - 0.45) * 1.1, -0.25, 1.05);
   }
 
-  if (ritual.stage !== 'posed' && ritual.stage !== 'bouquet' && ritual.stage !== 'age21') {
+  if (!passage && ritual.stage !== 'posed' && ritual.stage !== 'bouquet' && ritual.stage !== 'age21') {
     state.distTarget = clamp(6.4 - gesture.pinch * 2.0, 3.6, 9.6);
   }
   state.flameTarget = 1.0 + gesture.pinch * 0.85;
@@ -2861,13 +2493,13 @@ function analyzeHand(lm) {
     } else if (ritual.stage === 'age21' && peace) {
       label = `检测到：比耶 ✌🏻 · 保持 ${pct(ritual.holdPeace / PEACE_HOLD)}% 变出花束`;
     } else if (ritual.stage === 'bouquet' && oneFinger) {
-      label = `检测到：比 1 ☝🏻 · 保持 ${pct(ritual.holdFinger / FINGER_HOLD)}% 展开照片`;
+      label = `检测到：比 1 ☝🏻 · 保持 ${pct(ritual.holdFinger / FINGER_HOLD)}% 打开时光星河`;
     } else if (ritual.stage === 'posed' && thumbsUp) {
       label = `检测到：点赞 👍🏻 · 保持 ${pct(ritual.holdThumb / THUMB_HOLD)}% 回蛋糕`;
     } else if (ritual.stage === 'posed') {
-      label = '照片环绕中 · 比个赞 👍🏻 回到蛋糕';
+      label = '时光星河 · 比个赞 👍🏻 回到蛋糕';
     } else if (ritual.stage === 'bouquet') {
-      label = '花束已成型 🌷 · 比个 1 ☝🏻 散成星空展照片';
+      label = '花束已成型 🌷 · 比个 1 ☝🏻 散成星空看照片';
     } else if (ritual.stage === 'age21') {
       label = '21 岁生日快乐 👑 · 比个耶 ✌🏻 变出花束';
     } else if (ritual.stage === 'lit') {
@@ -2935,7 +2567,7 @@ function updateRitualGestures(dt) {
     }
   }
 
-  // ④ 比 1 ☝🏻 保持 0.7 秒 → 花束散成星空 + 展开照片
+  // ④ 比 1 ☝🏻 保持 0.7 秒 → 花束散成星空 + 打开时光星河
   if (ritual.stage === 'bouquet') {
     ritual.holdFinger = gesture.oneFinger
       ? ritual.holdFinger + dt
@@ -2948,7 +2580,7 @@ function updateRitualGestures(dt) {
 
   // ⑤ 点赞 👍🏻 保持 0.7 秒 → 聚拢回蛋糕
   if (ritual.stage === 'posed') {
-    ritual.holdThumb = gesture.thumbsUp
+    ritual.holdThumb = !passage && gesture.thumbsUp
       ? ritual.holdThumb + dt
       : Math.max(0, ritual.holdThumb - dt * 1.6);
     if (ritual.holdThumb >= THUMB_HOLD) {
@@ -3261,41 +2893,64 @@ function bouquetMorph(source) {
   state.viewPitchTarget = 0.14;
   state.autoSpeed = 0.7;
 
+  river.prepare();
   SoundEngine.sfxBouquet();
   setStatus(`花束成型 🌷（${source}）· 比个 1 ☝🏻 让它散成星空`, true);
   syncRitualUI();
 }
 
-/** ④ 比 1 ☝🏻：从花束散开成星空 + 照片星环 */
+// 让蛋糕与相册共享进度。过渡中锁住下一步，避免重复手势中断聚合。
+let passage = null;
+function startPass(entering){
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) {
+    if (entering) river.open(); else river.close();
+    cakePoints.visible = !entering;
+    return;
+  }
+  river.beginPass(entering,landing.array,ink.array);
+  landing.needsUpdate = ink.needsUpdate = true;
+  cakePoints.visible = true;
+  cakeMat.uniforms.uPass.value = entering ? 1 : -1;
+  cakeMat.uniforms.uPassTime.value = 0;
+  passage = { entering, start: performance.now(), duration: entering ? 2450 : 2650 };
+}
+function advancePass(){
+  if (!passage) return;
+  const {entering,start,duration} = passage;
+  const t = clamp01((performance.now()-start)/duration);
+  cakeMat.uniforms.uPassTime.value = t;
+  river.pass(entering,t);
+  if (!entering && t > .72) ritual.igniteTarget = 1;
+  if (t >= 1) {
+    cakePoints.visible = !entering;
+    cakeMat.uniforms.uPass.value = 0;
+    passage = null;
+  }
+}
+
+/** ④ 比 1 ☝🏻：从花束散开成星空 + 时光星河 */
 function posePhotos(source) {
   if (ritual.stage !== 'bouquet' || ritual.leaving) return;
   ritual.stage = 'posed';
   ritual.t = 0;
   ritual.holdFinger = 0;
   ritual.holdThumb = 0;
-  ritual.photoOut = 0;
 
-  state.spreadTarget = 1;
+  state.spreadTarget = 0;
   ritual.wishTarget = 1;
   ritual.wishT = 0;
 
-  const halfNeeded = 5.2;
-  const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
-  const neededDist = halfNeeded / (tanHalf * Math.max(0.35, camera.aspect));
-  state.distTarget = clamp(Math.max(7.4, neededDist / distScale), 7.4, 24);
-
-  photosActive = true;
-  photoGroup.visible = true;
-  photos.forEach((c, i) => { c.appearAt = i * 0.12; });
+  startPass(true);
 
   SoundEngine.sfxPhotos();
-  setStatus(`比 1 成功 ☝🏻 回忆星环展开 · 比个赞 👍🏻 回到蛋糕`, true);
+  setStatus(`比 1 成功 ☝🏻 时光星河 · 比个赞 👍🏻 回到蛋糕`, true);
   syncRitualUI();
 }
 
 /** ⑤ 点赞 👍🏻：照片收起、粒子聚拢回三层蛋糕，烛火重新点亮 */
 function gatherBack(source) {
-  if (ritual.stage !== 'posed' || ritual.leaving) return;
+  if (ritual.stage !== 'posed' || ritual.leaving || passage) return;
   ritual.stage = 'gathered';
   ritual.t = 0;
   ritual.holdThumb = 0;
@@ -3308,10 +2963,12 @@ function gatherBack(source) {
   state.distTarget = 6.4;
   state.autoSpeed = 1;
 
-  hoveredCard = null;
-  focusedCard = null;
-  photoTipEl.classList.remove('show');
-  canvas.style.cursor = 'grab';
+  startPass(false);
+  if (passage) {
+    // 相纸遮罩下切至蛋糕坐标，所有可见点都从图片的真实位置出发。
+    state.bouquet = state.age21 = state.spread = 0;
+    ritual.igniteTarget = 0;
+  }
 
   SoundEngine.sfxGather();
   setStatus(`点赞成功 👍🏻 蛋糕回来了（${source}）· 闭上眼睛，许个愿吧`, true);
@@ -3320,7 +2977,7 @@ function gatherBack(source) {
 
 /** ⑤ 许愿：点按钮触发一段柔和反馈动画（无手势） */
 function startWish(source) {
-  if (ritual.stage !== 'gathered' || ritual.leaving) return;
+  if (ritual.stage !== 'gathered' || ritual.leaving || passage) return;
   ritual.stage = 'wishing';
   ritual.t = 0;
   ritual.wishSeq = 0;
@@ -3445,7 +3102,7 @@ function syncRitualUI() {
       break;
     case 'bouquet':
       html = `<span class="ritual-label">④ 比 1 ☝🏻 让花束散成星空</span>
-        <button class="btn primary" data-act="peace">比 1 / 展开照片</button>
+        <button class="btn primary" data-act="peace">比 1 / 打开时光星河</button>
         <span class="ritual-tip">只伸食指，中指·无名指·小指收拢，保持 0.7 秒</span>`;
       break;
     case 'posed':
@@ -3517,6 +3174,7 @@ function onResize() {
   renderer.setSize(w, h, false);
 
   camera.aspect = w / h;
+  cakeMat.uniforms.uAspect.value = camera.aspect;
   camera.updateProjectionMatrix();
 
   const aspect = w / h;
@@ -3538,7 +3196,6 @@ onResize();
 const clock = new THREE.Clock();
 let fpsAcc = 0;
 let fpsFrames = 0;
-let orbitTime = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -3579,8 +3236,9 @@ function animate() {
     ritual.smoke = Math.max(0, ritual.smoke - dt * 0.14);
   }
 
+  advancePass();
   if (ritual.stage === 'posed') {
-    state.spreadTarget = 1;
+    state.spreadTarget = 0;
     ritual.wishT += dt;
   }
   ritual.wish = damp(ritual.wish, ritual.wishTarget, 1.2, dt);
@@ -3644,103 +3302,6 @@ function animate() {
     ritual.air = damp(ritual.air, 0, 8, dt);
   }
 
-  /* ---- 照片星环 ---- */
-  if (photosActive) {
-    if (ritual.stage === 'gathered' || ritual.leaving) {
-      ritual.photoOut = Math.min(1, ritual.photoOut + dt * 0.9);
-    }
-    const fade = 1 - ritual.photoOut;
-    if (fade <= 0.01) {
-      photosActive = false;
-      photoGroup.visible = false;
-      focusedCard = null;
-    }
-
-    // 有特写时几乎停转，悬停时减速
-    const slow = focusedCard ? 0.12 : (hoveredCard ? 0.32 : 1);
-    orbitTime += dt * slow;
-
-    // 特写目标点：相机正前方
-    camera.getWorldDirection(_camFwd);
-    _focusPos.copy(camera.position).addScaledVector(_camFwd, FOCUS_DIST);
-
-    for (const c of photos) {
-      const localT = clamp01((ritual.t - (c.appearAt || 0)) / 0.9);
-      c.appear = damp(c.appear, localT, 6, dt);
-
-      const isFocus = c === focusedCard;
-      const anyFocus = !!focusedCard;
-      c.focus = damp(c.focus, isFocus ? 1 : 0, 6, dt);
-
-      // 轨道目标
-      const a = c.angle0 + orbitTime * c.speed;
-      const r = c.radius + (anyFocus && !isFocus ? 2.2 : 0) + ritual.photoOut * 2.4;
-      _orbitPos.set(
-        Math.cos(a) * r,
-        c.y0 + Math.sin(t * 0.9 + c.index * 1.7) * 0.14 + ritual.photoOut * 0.8,
-        Math.sin(a) * r
-      );
-      if (isFocus) _orbitPos.copy(_focusPos);
-
-      // 位置平滑（特写飞行 / 归位都靠它）
-      c.mesh.position.lerp(_orbitPos, 1 - Math.exp(-6 * dt));
-
-      // 朝向相机（Billboard），特写时取消微倾，正对观赏
-      c.mesh.lookAt(camera.position);
-      c.mesh.rotateZ(Math.sin(t * 0.6 + c.index * 1.3) * 0.035 * (1 - c.focus));
-
-      const hoverT = c === hoveredCard ? 1 : 0;
-      c.hover = damp(c.hover, hoverT, 8, dt);
-
-      // 缩放：特写放大，其余后退缩小
-      const base = c.appear * (1 + c.hover * 0.14) * (1 - ritual.photoOut * 0.35);
-      const shrink = anyFocus && !isFocus ? 0.78 : 1;
-      const pop = base * shrink * (1 + c.focus * (FOCUS_SCALE - 1));
-      c.mesh.scale.setScalar(Math.max(0.001, pop));
-
-      // 不透明度：完全展开后达到 1.0（实体相纸），其余照片淡化后退
-      const dim = anyFocus && !isFocus ? 0.22 : 1;
-      const op = clamp01(c.appear) * fade * dim;
-      c.mat.opacity = Math.min(1, op);
-      // 接近完全不透明时开启深度写入，避免星空粒子从照片背后透出来
-      c.mat.depthWrite = c.mat.opacity > 0.9;
-
-      c.haloMat.opacity = clamp01(c.appear) * (0.20 + c.hover * 0.32 + c.focus * 0.35) * fade * dim;
-      c.glowMat.opacity = clamp01(c.appear) * (0.10 + c.hover * 0.70 + c.focus * 0.25) * fade * dim;
-
-      // 光面覆膜扫光：缓慢斜向划过照片表面
-      c.sheenTex.offset.x = ((t * 0.16 + c.index * 0.37) % 1.6) - 0.3;
-      c.sheenMat.opacity = clamp01(c.appear) * fade *
-        (0.09 + 0.05 * Math.sin(t * 1.3 + c.index * 2.1) + c.focus * 0.05);
-    }
-
-    if (!ritual.leaving && fade > 0.5) {
-      raycaster.setFromCamera(pointerNDC, camera);
-      const hits = raycaster.intersectObjects(photoGroup.children, false);
-      const prev = hoveredCard;
-      hoveredCard = hits.length ? hits[0].object.userData.card : null;
-
-      if (hoveredCard !== prev) {
-        if (hoveredCard && hoveredCard.item.caption) {
-          photoTipEl.textContent = hoveredCard.item.caption;
-          photoTipEl.classList.add('show');
-        } else {
-          photoTipEl.classList.remove('show');
-        }
-      }
-      if (!dragging) canvas.style.cursor = hoveredCard ? 'pointer' : 'grab';
-    } else {
-      hoveredCard = null;
-      photoTipEl.classList.remove('show');
-    }
-  }
-
-  // caption 胶囊跟随指针
-  if (hoveredCard) {
-    photoTipEl.style.left = pointerX + 'px';
-    photoTipEl.style.top = pointerY - 14 + 'px';
-  }
-
   /* ---- 蛋糕 / 21 自转 ---- */
   if (ritual.stage === 'age21') {
     // 数字 21 正面轻柔左右微晃（±12°），绝不 360° 转到背面成镜像反字
@@ -3783,6 +3344,12 @@ function animate() {
 
   groundGlow.material.opacity = 0.36 + state.flame * 0.08 + Math.sin(t * 2.2) * 0.03;
   groundGlow.material.opacity *= (0.45 + 0.55 * ignite) * (1 + ritual.burst * 1.6);
+  if (passage) {
+    const phase = cakeMat.uniforms.uPassTime.value;
+    groundGlow.material.opacity *= passage.entering
+      ? 1-THREE.MathUtils.smoothstep(phase, 0, .42)
+      : THREE.MathUtils.smoothstep(phase, .46, .93);
+  } else if (ritual.stage === 'posed') groundGlow.material.opacity = 0;
   groundGlow.scale.setScalar(1 + ritual.burst * 0.55);
 
   /* ---- 相机 ---- */
@@ -3853,12 +3420,11 @@ window.addEventListener('pointerdown', () => {
 
 window.__cakeDebug = {
   ritual, state, gesture, renderer, camera, analyzeHand, onHandResults,
-  SITE_BRAND, CARD_URL, MEMORY_PHOTOS, photoGroup, photos, SoundEngine,
+  SITE_BRAND, CARD_URL, MEMORY_PHOTOS, river, SoundEngine,
   enterExperience, igniteCandle, age21Morph, bouquetMorph, posePhotos, gatherBack, startWish, finishWish, blowOut,
   enableMic, detectBlow, classifyBlow, MIC,
   age21Targets, bouquetTargets, wishRings,
-  focusCard: i => { focusedCard = (i === null || i === undefined) ? null : photos[i]; return focusedCard ? focusedCard.index : null; },
-  focused: () => focusedCard ? focusedCard.index : null,
+  focusCard: river.focus, focused: river.focused,
   micOn: () => micOn,
   micState: () => micOn ? { state: audioCtx?.state, rms: +MIC.rms.toFixed(4), flat: +MIC.flatness.toFixed(3), low: +MIC.lowRatio.toFixed(3), level: +MIC.level.toFixed(3) } : null
 };
