@@ -35,7 +35,7 @@ export async function openAlbum(token) {
   // 只重试临时网络故障。相册关闭时立即停止等待，不重试认证失败或缺失的文件。
   async function read(name, signal, priority='high') {
     for (let attempt=0; ; attempt++) {
-      signal?.throwIfAborted()
+      if (signal?.aborted) throw new DOMException('Album closed', 'AbortError')
       try {
         return await readOnce(name, signal, priority)
       } catch (error) {
@@ -69,6 +69,7 @@ export async function openAlbum(token) {
 
   // 只在当前仪式的内存里共用小图包；单张照片离开画面不取消整包请求。
   const packs = new Map()
+  const originals = new Map()
   let lifetime = new AbortController()
   let warming = null
   function load(number) {
@@ -86,29 +87,54 @@ export async function openAlbum(token) {
   for (const [i,photo] of photos.entries()) {
     const [number,offset,length] = manifest.previews[i]
     photo.preview = async () => (await load(number)).slice(offset, offset+length, 'image/webp')
+    // 高清图随相册而非屏幕上的相框存活。只保留 JPEG 数据，不同时解码整本相册。
+    photo.full = (priority='high') => {
+      if (!originals.has(i)) {
+        const pending = photo.decrypt(lifetime.signal, priority).catch(error => {
+          if (originals.get(i) === pending) originals.delete(i)
+          throw error
+        })
+        originals.set(i, pending)
+      }
+      return originals.get(i)
+    }
   }
   photos.warm = () => {
     if (warming) return warming
-    const currentLifetime = lifetime
+    const {signal} = lifetime
     // 先全速拉取 p0（首屏正中及左右各 5 张），完成后并行预取其余小图包，减少往返延迟。
     const batches = [...new Set(manifest.previews.map(entry => entry[0]))].sort((a, b) => a - b)
     warming = (async () => {
-      if (!batches.length || currentLifetime.signal.aborted) return
-      try {
-        await load(batches[0])
-      } catch {
-        return
+      if (!batches.length || signal.aborted) return
+      // 优先加载预览，但某个包长时间没响应时，其他照片也要能继续下载。
+      const headStart = pending => Promise.race([pending, new Promise(resolve => setTimeout(resolve, 2000))])
+      await headStart(load(batches[0]).catch(() => {}))
+      if (signal.aborted) return
+      await headStart(Promise.allSettled(batches.slice(1).map(batch => load(batch))))
+      // 各包互不依赖。后台最多同时拉两张，正在看的照片可直接发起高优先级请求。
+      let cursor = 0
+      const failed = []
+      async function worker() {
+        while (!signal.aborted && cursor < photos.length) {
+          const photo = photos[cursor++]
+          try { await photo.full('low') }
+          catch { failed.push(photo) }
+        }
       }
-      if (currentLifetime.signal.aborted || batches.length <= 1) return
-      await Promise.allSettled(batches.slice(1).map(batch => load(batch)))
+      await Promise.all(Array.from({length:navigator.connection?.saveData ? 1 : 2}, worker))
+      for (const photo of failed) {
+        if (signal.aborted) break
+        await photo.full('low').catch(() => {})
+      }
     })().finally(() => {
-      if (lifetime === currentLifetime && packs.size < batches.length) warming = null
+      if (!signal.aborted && (packs.size < batches.length || originals.size < photos.length)) warming = null
     })
     return warming
   }
   photos.release = () => {
     lifetime.abort()
     packs.clear()
+    originals.clear()
     lifetime = new AbortController()
     warming = null
   }

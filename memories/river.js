@@ -238,6 +238,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     <div class="river-title"><i>✦</i>时光星河<i>✦</i></div>
     ${onCamera?'<button class="river-cam"></button>':''}
     <div class="river-loading" role="status" hidden>正在加载照片…</div>
+    <button class="river-retry" hidden>重新加载照片</button>
     <button class="river-return"></button>
     <div class="river-count"><b>01</b><span>/</span>${pad(total)}</div>
     <div class="river-tools">
@@ -253,6 +254,8 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   const [prev,play,next]=root.querySelectorAll('.river-tools button')
   const cam=find('.river-cam')
   const loading=find('.river-loading')
+  const retry=find('.river-retry')
+  retry.onclick=()=>sharpen(wrap(current),shown.get(wrap(current)))
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   let active=false, zoom=false, paused=reduce, current=0, progress=0, time=0, last=0, raf=0, drag=null
   let w,h,path,cy,base,ready=false, flight=null
@@ -270,35 +273,19 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     ready=true
     draw()
   }
-  // 预取、轮播和放大共用同一个高清图请求。只在本次展示期间缓存最近 8 张。
+  // 仅解码看过的高清图。滑走时销毁相框，不取消整本相册的后台下载。
   let sharpTimer, sharpIndex=-1
-  const recent=new Map()
-  const prefetching=new Map()
-  function fullPhoto(index,priority='high'){
-    if(recent.has(index))return Promise.resolve(recent.get(index))
-    if(prefetching.has(index))return prefetching.get(index).promise
-    const controller=new AbortController()
-    const promise=items[index].decrypt(controller.signal,priority).then(full=>{
-      controller.signal.throwIfAborted()
-      recent.set(index,full)
-      if(recent.size>8)recent.delete(recent.keys().next().value)
-      return full
-    }).finally(()=>{
-      if(prefetching.get(index)?.controller===controller)prefetching.delete(index)
-    })
-    prefetching.set(index,{controller,promise})
-    return promise
-  }
   async function sharpen(index,card){
-    if(!card || card.full || card.loading || !items[index].preview)return
+    if(!card || card.full || card.loading || !items[index].full)return
     const signal=card.controller.signal
+    if(signal.aborted)return
     card.loading=true
+    card.failed=false
+    clearTimeout(card.retryTimer)
     let url
     try{
-      const full=await fullPhoto(index)
+      const full=await items[index].full()
       if(signal.aborted)return
-      recent.set(index,full)
-      if(recent.size>8)recent.delete(recent.keys().next().value)
       url=URL.createObjectURL(full)
       const next=new Image()
       next.src=url
@@ -308,12 +295,13 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       card.full=true
       card.image.src=card.blobUrl=url
       url=null
-      if(active && !zoom && !paused && sharpIndex===index && !navigator.connection?.saveData)
-        fullPhoto(wrap(index+1),'low').catch(()=>{})
     }catch{
-      if(!signal.aborted&&!card.image.naturalWidth){
-        card.button.style.visibility=''
-        card.image.alt='照片暂时无法显示'
+      if(!signal.aborted){
+        card.failed=true
+        if(!card.retried){
+          card.retried=true
+          card.retryTimer=setTimeout(()=>sharpen(index,card),3500)
+        }
       }
     }finally{
       if(url)URL.revokeObjectURL(url)
@@ -326,8 +314,8 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     clearTimeout(sharpTimer)
     sharpTimer=setTimeout(async()=>{
       const card=shown.get(index)
-      // 小图包还在下载时，高清图先让出带宽。
-      await card?.previewReady
+      // 放大时直接取高清图；普通轮播给预览一秒先行，避免被卡住的小图包挡住。
+      if(!zoom)await Promise.race([card?.previewReady,new Promise(resolve=>setTimeout(resolve,1000))])
       if(sharpIndex===index && card===shown.get(index))sharpen(index,card)
     },zoom?0:260)
   }
@@ -337,7 +325,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     const image=new Image()
     button.append(image)
     button.dataset.index=index
-    const card={button,image,index,ratio:1.5}
+    const card={button,image,ratio:1.5}
     image.alt='第 '+(index+1)+' 张照片'
     image.onload=()=>{
       card.ratio=image.naturalWidth/image.naturalHeight
@@ -372,8 +360,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function discard(card){
     card.controller?.abort()
-    prefetching.get(card.index)?.controller.abort()
-    prefetching.delete(card.index)
+    clearTimeout(card.retryTimer)
     if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
     card.button.remove()
   }
@@ -449,8 +436,11 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function step(dt){
     if(!drag && !document.hidden){
-      const waiting=shown.get(wrap(current))?.button.style.visibility==='hidden'
-      if(loading.hidden===waiting)loading.hidden=!waiting
+      const center=shown.get(wrap(current))
+      const waiting=center?.button.style.visibility==='hidden'
+      const failed=!!center?.failed && (waiting||zoom)
+      if(loading.hidden===(waiting&&!failed))loading.hidden=!waiting||failed
+      if(retry.hidden===failed)retry.hidden=!failed
       if(!paused && !zoom && !waiting && (time+=dt)>=4.4)move(current+1,false,1.85)
       if(flight){
         const t=Math.min(1,(flight.elapsed+=dt)/flight.seconds)
@@ -588,6 +578,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function open(){
     if(active)return
+    items.warm?.()
     active=true; last=performance.now()
     zoom=false;paused=reduce
     root.classList.remove('finished')
@@ -599,10 +590,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     active=false;drag=null;sky.point(null)
     clearTimeout(sharpTimer)
     sharpIndex=-1
-    for(const {controller} of prefetching.values())controller.abort()
-    prefetching.clear()
     items.release?.()
-    recent.clear()
     for(const card of shown.values())card.controller?.abort()
     cancelAnimationFrame(raf)
     root.classList.add('finished')
@@ -617,6 +605,11 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     },800)
   }
   window.addEventListener('resize',size)
+  window.addEventListener('online',()=>{
+    if(!active)return
+    items.warm?.()
+    for(const [i,card] of shown)if(card.failed)sharpen(i,card)
+  })
   prev.onclick=()=>move(current-1)
   next.onclick=()=>move(current+1)
   play.onclick=()=>{
