@@ -11,6 +11,8 @@
 #stardust button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
 #stardust svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 #stardust canvas,.river-deck{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.river-loading{position:absolute;top:48%;width:100%;text-align:center;color:var(--cream);letter-spacing:.12em;pointer-events:none;animation:river-wait .3s .4s both}
+@keyframes river-wait{from{opacity:0}to{opacity:1}}
 .river-deck{transition:transform .85s cubic-bezier(.25,.65,.28,1);transform:scale(.08)}
 .open .river-deck{transform:scale(1)}
 .river-title,.river-tools,.river-count,.river-return,.river-cam,.river-help{position:absolute;z-index:3}

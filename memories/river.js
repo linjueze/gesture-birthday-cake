@@ -237,6 +237,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     <canvas aria-hidden="true"></canvas><div class="river-deck"></div>
     <div class="river-title"><i>✦</i>时光星河<i>✦</i></div>
     ${onCamera?'<button class="river-cam"></button>':''}
+    <div class="river-loading" role="status" hidden>正在加载照片…</div>
     <button class="river-return"></button>
     <div class="river-count"><b>01</b><span>/</span>${pad(total)}</div>
     <div class="river-tools">
@@ -251,6 +252,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   const deck=find('.river-deck'), slider=find('input'), count=find('b'), back=find('.river-return')
   const [prev,play,next]=root.querySelectorAll('.river-tools button')
   const cam=find('.river-cam')
+  const loading=find('.river-loading')
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   let active=false, zoom=false, paused=reduce, current=0, progress=0, time=0, last=0, raf=0, drag=null
   let w,h,path,cy,base,ready=false, flight=null
@@ -268,21 +270,24 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     ready=true
     draw()
   }
-  // 高清图只在中心照片停稳后加载；完成后顺带预解码下一张高清图到缓存，自动轮播几乎零等待。
+  // 预取、轮播和放大共用同一个高清图请求。只在本次展示期间缓存最近 8 张。
   let sharpTimer, sharpIndex=-1
   const recent=new Map()
   const prefetching=new Map()
-  function prefetchFull(index){
-    if(!active || !items[index]?.preview || recent.has(index) || prefetching.has(index))return
+  function fullPhoto(index,priority='high'){
+    if(recent.has(index))return Promise.resolve(recent.get(index))
+    if(prefetching.has(index))return prefetching.get(index).promise
     const controller=new AbortController()
-    prefetching.set(index,controller)
-    items[index].decrypt(controller.signal).then(full=>{
-      if(controller.signal.aborted)return
+    const promise=items[index].decrypt(controller.signal,priority).then(full=>{
+      controller.signal.throwIfAborted()
       recent.set(index,full)
       if(recent.size>8)recent.delete(recent.keys().next().value)
-    }).catch(()=>{}).finally(()=>{
-      if(prefetching.get(index)===controller)prefetching.delete(index)
+      return full
+    }).finally(()=>{
+      if(prefetching.get(index)?.controller===controller)prefetching.delete(index)
     })
+    prefetching.set(index,{controller,promise})
+    return promise
   }
   async function sharpen(index,card){
     if(!card || card.full || card.loading || !items[index].preview)return
@@ -290,7 +295,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     card.loading=true
     let url
     try{
-      const full=recent.get(index) || await items[index].decrypt(signal)
+      const full=await fullPhoto(index)
       if(signal.aborted)return
       recent.set(index,full)
       if(recent.size>8)recent.delete(recent.keys().next().value)
@@ -303,7 +308,8 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       card.full=true
       card.image.src=card.blobUrl=url
       url=null
-      if(active && !zoom)prefetchFull(wrap(index+1))
+      if(active && !zoom && !paused && sharpIndex===index && !navigator.connection?.saveData)
+        fullPhoto(wrap(index+1),'low').catch(()=>{})
     }catch{
       if(!signal.aborted&&!card.image.naturalWidth){
         card.button.style.visibility=''
@@ -318,7 +324,12 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     if(!items[index].preview || sharpIndex===index)return
     sharpIndex=index
     clearTimeout(sharpTimer)
-    sharpTimer=setTimeout(()=>sharpen(index,shown.get(index)),zoom?0:260)
+    sharpTimer=setTimeout(async()=>{
+      const card=shown.get(index)
+      // 小图包还在下载时，高清图先让出带宽。
+      await card?.previewReady
+      if(sharpIndex===index && card===shown.get(index))sharpen(index,card)
+    },zoom?0:260)
   }
   function mount(index){
     const button=document.createElement('button')
@@ -326,7 +337,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     const image=new Image()
     button.append(image)
     button.dataset.index=index
-    const card={button,image,ratio:1.5}
+    const card={button,image,index,ratio:1.5}
     image.alt='第 '+(index+1)+' 张照片'
     image.onload=()=>{
       card.ratio=image.naturalWidth/image.naturalHeight
@@ -335,6 +346,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     }
     const item=items[index]
     image.onerror=()=>{
+      if(card.controller?.signal.aborted)return
       if(item.preview&&!card.full)sharpen(index,card)
       else {
         button.style.visibility=''
@@ -347,7 +359,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       card.controller=new AbortController()
       const {signal}=card.controller
       const initial=item.preview ? item.preview() : item.decrypt(signal)
-      initial.then(blob=>{
+      card.previewReady=initial.then(blob=>{
         if(signal.aborted||card.full)return
         card.blobUrl=URL.createObjectURL(blob)
         image.src=card.blobUrl
@@ -360,6 +372,8 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function discard(card){
     card.controller?.abort()
+    prefetching.get(card.index)?.controller.abort()
+    prefetching.delete(card.index)
     if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
     card.button.remove()
   }
@@ -435,7 +449,9 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   }
   function step(dt){
     if(!drag && !document.hidden){
-      if(!paused && !zoom && (time+=dt)>=4.4)move(current+1,false,1.85)
+      const waiting=shown.get(wrap(current))?.button.style.visibility==='hidden'
+      if(loading.hidden===waiting)loading.hidden=!waiting
+      if(!paused && !zoom && !waiting && (time+=dt)>=4.4)move(current+1,false,1.85)
       if(flight){
         const t=Math.min(1,(flight.elapsed+=dt)/flight.seconds)
         progress=flight.start+(current-flight.start)*t*t*(3-2*t)
@@ -583,7 +599,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     active=false;drag=null;sky.point(null)
     clearTimeout(sharpTimer)
     sharpIndex=-1
-    for(const c of prefetching.values())c.abort()
+    for(const {controller} of prefetching.values())controller.abort()
     prefetching.clear()
     items.release?.()
     recent.clear()

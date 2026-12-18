@@ -12,9 +12,10 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    window.albumReady = import('./memories/private.js?v=2')
+    const loadAlbum = () => import('./memories/private.js?v=3')
       .then(({ openAlbum }) => openAlbum(token))
-      .catch(() => null);
+      .catch(() => ({ retry: loadAlbum }));
+    window.albumReady = loadAlbum();
   })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -594,7 +595,7 @@
     .gift-card{padding:24px 22px 18px}
   }
 </style>
-<link rel="stylesheet" href="./memories/river.css">
+<link rel="stylesheet" href="./memories/river.css?v=3">
 </head>
 <body class="intro-open">
 
@@ -753,21 +754,32 @@ const CARD_URL = "./games/";
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
 import { memories as samples } from './memories/photos.js'
-import { createRiver } from './memories/river.js?v=2'
+import { createRiver } from './memories/river.js?v=3'
 const privateView = !!window.albumReady;
-if (privateView) document.getElementById('boot').classList.add('album-loading');
+const albumBoot = document.getElementById('boot');
+if (privateView) albumBoot.classList.add('album-loading');
+const slowAlbum = privateView && setTimeout(() => {
+  albumBoot.querySelector('span').textContent = '正在连接专属相册，网络恢复后会自动继续';
+}, 2000);
 let MEMORY_PHOTOS = privateView ? await window.albumReady : samples;
+clearTimeout(slowAlbum);
 delete window.albumReady;
-if (!MEMORY_PHOTOS) {
-  const boot = document.getElementById('boot');
-  boot.replaceChildren('专属相册未能打开，请检查网络并重新打开完整链接。');
+while (MEMORY_PHOTOS.retry) {
+  albumBoot.replaceChildren('专属相册未能打开，请检查网络和链接。');
   const retry = document.createElement('button');
   retry.className = 'btn';
-  retry.textContent = '查看示例版';
-  boot.append(retry);
-  boot.classList.add('album-error');
+  retry.textContent = '重新加载相册';
+  const demo = document.createElement('button');
+  demo.className = 'btn';
+  demo.textContent = '查看示例版';
+  albumBoot.append(retry, demo);
+  albumBoot.classList.add('album-error');
   MEMORY_PHOTOS = await new Promise(resolve => {
-    retry.onclick = () => resolve(samples);
+    retry.onclick = () => {
+      albumBoot.replaceChildren('正在重新连接专属相册…');
+      resolve(MEMORY_PHOTOS.retry());
+    };
+    demo.onclick = () => resolve(samples);
   });
 }
 
