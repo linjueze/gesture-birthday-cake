@@ -273,28 +273,49 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     ready=true
     draw()
   }
+  // 每个相框独立显示小图、预览、高清图。新图解码成功后才替换，迟到的小图不会覆盖大图。
+  async function display(card,blob,quality){
+    const {signal}=card.controller
+    if(signal.aborted || card.quality>=quality)return
+    const url=URL.createObjectURL(blob)
+    const next=new Image()
+    next.alt=card.image.alt
+    try{
+      if(next.decode){
+        next.src=url
+        await next.decode()
+      }else{
+        await new Promise((resolve,reject)=>{
+          next.onload=resolve
+          next.onerror=reject
+          next.src=url
+        })
+      }
+      if(signal.aborted || card.quality>=quality)return
+      const previous=card.blobUrl
+      card.quality=quality
+      card.ratio=next.naturalWidth/next.naturalHeight
+      card.image=next
+      card.button.replaceChildren(next)
+      card.blobUrl=url
+      card.button.style.visibility=''
+      if(previous)URL.revokeObjectURL(previous)
+      if(active)draw()
+    }finally{
+      if(card.blobUrl!==url)URL.revokeObjectURL(url)
+    }
+  }
   // 仅解码看过的高清图。滑走时销毁相框，不取消整本相册的后台下载。
   let sharpTimer, sharpIndex=-1
   async function sharpen(index,card){
-    if(!card || card.full || card.loading || !items[index].full)return
+    if(!card || card.quality===3 || card.loading || !items[index].full)return
     const signal=card.controller.signal
     if(signal.aborted)return
     card.loading=true
     card.failed=false
     clearTimeout(card.retryTimer)
-    let url
     try{
-      const full=await items[index].full()
-      if(signal.aborted)return
-      url=URL.createObjectURL(full)
-      const next=new Image()
-      next.src=url
-      await next.decode()
-      if(signal.aborted)return
-      if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
-      card.full=true
-      card.image.src=card.blobUrl=url
-      url=null
+      await display(card,await items[index].full(),3)
     }catch{
       if(!signal.aborted){
         card.failed=true
@@ -304,7 +325,6 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
         }
       }
     }finally{
-      if(url)URL.revokeObjectURL(url)
       card.loading=false
     }
   }
@@ -325,7 +345,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
     const image=new Image()
     button.append(image)
     button.dataset.index=index
-    const card={button,image,ratio:1.5}
+    const card={button,image,ratio:1.5,quality:0}
     image.alt='第 '+(index+1)+' 张照片'
     image.onload=()=>{
       card.ratio=image.naturalWidth/image.naturalHeight
@@ -333,25 +353,24 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
       if(active)draw()
     }
     const item=items[index]
-    image.onerror=()=>{
-      if(card.controller?.signal.aborted)return
-      if(item.preview&&!card.full)sharpen(index,card)
-      else {
-        button.style.visibility=''
-        image.alt='照片暂时无法显示'
-      }
-    }
+    image.onerror=()=>{image.alt='照片暂时无法显示'}
     if(item.decrypt){
-      // 慢网时先显示星轨，等有图后再展示相纸，不露出空白占位框。
       button.style.visibility='hidden'
       card.controller=new AbortController()
       const {signal}=card.controller
-      const initial=item.preview ? item.preview() : item.decrypt(signal)
-      card.previewReady=initial.then(blob=>{
-        if(signal.aborted||card.full)return
-        card.blobUrl=URL.createObjectURL(blob)
-        image.src=card.blobUrl
-      }).catch(()=>{if(!signal.aborted&&!card.full) image.onerror()})
+      // 不能让侧边照片只等待预览包；网络断开时也能从已解密的目录填满整条星河。
+      const thumb=item.thumb && display(card,item.thumb,1).catch(()=>sharpen(index,card))
+      const preview=(item.preview ? item.preview() : item.decrypt(signal))
+        .then(blob=>display(card,blob,item.preview?2:3))
+        .catch(()=>{
+          if(signal.aborted)return
+          if(item.full)sharpen(index,card)
+          else {button.style.visibility='';image.onerror()}
+        })
+      card.previewReady=thumb||preview
+      if(!thumb && item.full){
+        card.fallbackTimer=setTimeout(()=>{if(!card.quality)sharpen(index,card)},2500)
+      }
     }else image.src=item.url
     button.onclick=()=>focus(index)
     deck.append(button)
@@ -361,6 +380,7 @@ export function createRiver(items, {onReturn, onCamera, onPhoto}={}) {
   function discard(card){
     card.controller?.abort()
     clearTimeout(card.retryTimer)
+    clearTimeout(card.fallbackTimer)
     if(card.blobUrl)URL.revokeObjectURL(card.blobUrl)
     card.button.remove()
   }

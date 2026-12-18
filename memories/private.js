@@ -13,7 +13,7 @@ export async function openAlbum(token) {
     const abort = () => controller.abort()
     if (signal?.aborted) abort()
     signal?.addEventListener('abort', abort, {once:true})
-    const idleMs = name === 'index' ? 12000 : 30000
+    const idleMs = 30000
     let timer = setTimeout(abort, idleMs)
     try {
       const url = new URL('./albums/' + id + '/' + name + '.bin', import.meta.url)
@@ -110,6 +110,11 @@ export async function openAlbum(token) {
   }
   for (const [i,photo] of photos.entries()) {
     const [number,offset,length] = manifest.previews[i]
+    // 每个位置在打开相册时已有一张 JPEG，不依赖后续 WebP 包和高清图的请求。
+    if (manifest.thumbs?.[i]) {
+      const bytes = Uint8Array.from(atob(manifest.thumbs[i]), c => c.charCodeAt(0))
+      photo.thumb = new Blob([bytes], {type:'image/jpeg'})
+    }
     photo.preview = async () => (await load(number)).slice(offset, offset+length, 'image/webp')
     // 高清图随相册而非屏幕上的相框存活。只保留 JPEG 数据，不同时解码整本相册。
     photo.full = (priority='high') => {

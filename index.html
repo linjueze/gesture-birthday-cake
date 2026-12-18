@@ -12,7 +12,7 @@
     if (!location.hash.startsWith('#album=')) return;
     const token = location.hash.slice(7);
     history.replaceState(null, '', location.pathname + location.search);
-    const loadAlbum = () => import('./memories/private.js?v=5')
+    const loadAlbum = () => import('./memories/private.js?v=6')
       .then(({ openAlbum }) => openAlbum(token))
       .catch(() => ({ retry: loadAlbum }));
     window.albumReady = loadAlbum();
@@ -754,7 +754,7 @@ const CARD_URL = "./games/";
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
 import { memories as samples } from './memories/photos.js'
-import { createRiver } from './memories/river.js?v=4'
+import { createRiver } from './memories/river.js?v=6'
 const privateView = !!window.albumReady;
 const albumBoot = document.getElementById('boot');
 if (privateView) albumBoot.classList.add('album-loading');
