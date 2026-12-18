@@ -719,25 +719,15 @@
   <span>PREPARING YOUR SURPRISE</span>
 </div>
 
-<script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
-
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-  }
-}
-</script>
-
 <script>
   window.addEventListener('load', function () {
     setTimeout(function () {
       var boot = document.getElementById('boot');
       if (boot && !window.__cakeReady && !boot.matches('.hide,.album-error,.album-loading')) {
-        boot.innerHTML = '<div style="font-size:15px">资源加载失败</div>' +
-          '<span style="max-width:320px;line-height:1.8">无法从 CDN 获取 Three.js。<br>请检查网络 / 代理后刷新页面。</span>';
+        boot.innerHTML = '<div style="font-size:15px">星光点亮超时</div>' +
+          '<span style="max-width:320px;line-height:1.8">当前网络较慢或浏览器拦截了脚本。<br>请刷新页面重试，或更换系统默认浏览器打开。</span>';
       }
-    }, 9000);
+    }, 12000);
   });
 </script>
 
@@ -793,7 +783,7 @@ const FINGER_HOLD = 0.7;   // ☝🏻 比 1 确认时长（秒）
 const THUMB_HOLD = 0.7;    // 👍🏻 点赞确认时长（秒）
 const WISH_DURATION = 2.8; // 许愿反馈动画时长（秒）
 
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.min.js';
 
 /* ============================================================================
    0. 工具
@@ -2289,10 +2279,36 @@ function setCamUI(on) {
     : '拖拽旋转 · 滚轮缩放 · 点击画面切换扩散 / 聚拢';
 }
 
-async function waitForHands(timeout = 12000) {
-  const t0 = performance.now();
-  while (typeof window.Hands !== 'function' && performance.now() - t0 < timeout) {
-    await new Promise(r => setTimeout(r, 120));
+const HANDS_CDN_BASES = [
+  'https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+  'https://gcore.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+  'https://unpkg.com/@mediapipe/hands@0.4.1675469240/',
+  'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'
+];
+let handsCdnBase = HANDS_CDN_BASES[0];
+
+function loadScriptWithTimeout(src, timeout = 7000) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => { s.remove(); reject(new Error('timeout')); }, timeout);
+    s.onload = () => { clearTimeout(timer); resolve(); };
+    s.onerror = () => { clearTimeout(timer); s.remove(); reject(new Error('load error')); };
+    document.head.appendChild(s);
+  });
+}
+
+async function waitForHands() {
+  if (typeof window.Hands === 'function') return true;
+  for (const base of HANDS_CDN_BASES) {
+    try {
+      await loadScriptWithTimeout(base + 'hands.js', 7000);
+      if (typeof window.Hands === 'function') {
+        handsCdnBase = base;
+        return true;
+      }
+    } catch (_) {}
   }
   return typeof window.Hands === 'function';
 }
@@ -2320,7 +2336,7 @@ async function startCamera() {
 
     if (!hands) {
       hands = new window.Hands({
-        locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`
+        locateFile: f => `${handsCdnBase}${f}`
       });
       hands.setOptions({
         maxNumHands: 1,          // 全程单手识别（含单手比心 🫰），更稳更省性能
