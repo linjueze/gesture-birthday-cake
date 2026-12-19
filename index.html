@@ -206,7 +206,7 @@
     border:1px solid rgba(255,255,255,.06);
   }
   .cam-stage video,.cam-stage canvas{
-    position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
     transform:scaleX(-1);
   }
   .cam-placeholder{
@@ -215,6 +215,12 @@
     font-size:12.5px;color:rgba(255,226,190,.6);line-height:1.6;
   }
   .cam-placeholder span{font-size:11px;color:rgba(255,226,190,.34)}
+  .cam-placeholder{background:rgba(6,7,12,.54);color:#fff1db;padding:6px}
+  .cam-stage.seeking::after{
+    content:'请让整只手入镜';position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
+    padding:2px 6px;border-radius:7px;background:#0c0806b8;color:#fff1db;
+    font-size:10px;letter-spacing:0;white-space:nowrap;pointer-events:none;
+  }
 
   .status{
     margin-top:10px;padding:9px 11px;border-radius:11px;
@@ -757,6 +763,7 @@ const CARD_URL = "./games/";
    ★★★  时光星河：在 memories/photos.js 中按顺序配置照片和配文 ★★★
    ========================================================================== */
 import { memories as samples } from './memories/photos.js'
+import { readHand, createHoldTimer } from './gestures.js?v=1'
 import { createRiver } from './memories/river.js?v=7'
 const privateView = !!window.albumReady;
 let MEMORY_PHOTOS = privateView ? null : samples;
@@ -2282,8 +2289,10 @@ $('btn-reset').addEventListener('click', () => {
 let hands = null;
 let stream = null;
 let cameraOn = false;
-let mpBusy = false;
-let lastSend = 0;
+let cameraSession = 0;
+let startingCamera = false;
+let frameHandle;
+let frameFallback;
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -2306,220 +2315,256 @@ function setCamUI(on) {
     : '拖拽旋转 · 滚轮缩放 · 点击画面切换扩散 / 聚拢';
 }
 
-const HANDS_CDN_BASES = [
-  'https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
-  'https://gcore.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
-  'https://unpkg.com/@mediapipe/hands@0.4.1675469240/',
-  'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'
-];
-let handsCdnBase = HANDS_CDN_BASES[0];
+const handBase = new URL('./vendor/hands/', import.meta.url).href;
+const handFallback = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+let modelLoading;
+let modelSource = handBase;
 
-function loadScriptWithTimeout(src, timeout = 7000) {
+function withTimeout(promise, milliseconds) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('手势模型响应超时')), milliseconds);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function loadHandsScript(base) {
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.crossOrigin = 'anonymous';
-    const timer = setTimeout(() => { s.remove(); reject(new Error('timeout')); }, timeout);
-    s.onload = () => { clearTimeout(timer); resolve(); };
-    s.onerror = () => { clearTimeout(timer); s.remove(); reject(new Error('load error')); };
-    document.head.appendChild(s);
+    const script = document.createElement('script');
+    script.src = base + 'hands.js';
+    script.crossOrigin = 'anonymous';
+    script.onload = resolve;
+    script.onerror = () => { script.remove(); reject(new Error('手势识别库加载失败')); };
+    document.head.appendChild(script);
   });
 }
 
-async function waitForHands() {
-  if (typeof window.Hands === 'function') return true;
-  for (const base of HANDS_CDN_BASES) {
+async function prepareHands() {
+  if (hands) return hands;
+  if (modelLoading) return modelLoading;
+  modelLoading = (async () => {
+    const base = modelSource;
+    if (!window.Hands) await withTimeout(loadHandsScript(base), 15000);
+    const detector = new window.Hands({ locateFile: file => base + file });
+    detector.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.45,
+      minTrackingConfidence: 0.48,
+      selfieMode: false
+    });
     try {
-      await loadScriptWithTimeout(base + 'hands.js', 7000);
-      if (typeof window.Hands === 'function') {
-        handsCdnBase = base;
-        return true;
-      }
-    } catch (_) {}
-  }
-  return typeof window.Hands === 'function';
+      await withTimeout(detector.initialize(), 120000);
+      hands = detector;
+      return detector;
+    } catch (error) {
+      try { await detector.close(); } catch {}
+      throw error;
+    }
+  })();
+  try { return await modelLoading; }
+  finally { modelLoading = null; }
+}
+
+function cameraMessage(text) {
+  camPlaceholder.replaceChildren(text);
+  camPlaceholder.style.display = 'flex';
+  dotEl.className = 'dot wait';
 }
 
 async function startCamera() {
-  if (cameraOn) return;
+  if (cameraOn || startingCamera) return;
+  const session = ++cameraSession;
+  startingCamera = true;
   btnCam.disabled = true;
-  camCardEl.classList.remove('collapsed');
-  document.body.classList.add('cam-open');
-  setStatus('正在启动摄像头…');
-  dotEl.className = 'dot wait';
-
+  setCamUI(true);
+  cameraMessage('正在启动摄像头…');
+  setStatus('请允许浏览器访问镜头');
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('浏览器不支持摄像头');
-    }
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('浏览器不支持摄像头');
+    const input = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 },
+        frameRate: { ideal: 30 }, facingMode: 'user' },
       audio: false
     });
-    videoEl.srcObject = stream;
-    await videoEl.play();
-
-    if (!(await waitForHands())) throw new Error('手势识别库未加载');
-
-    if (!hands) {
-      hands = new window.Hands({
-        locateFile: f => `${handsCdnBase}${f}`
-      });
-      hands.setOptions({
-        maxNumHands: 1,          // 全程单手识别（含单手比心 🫰），更稳更省性能
-        modelComplexity: 0,
-        minDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.55,
-        selfieMode: false
-      });
-      hands.onResults(onHandResults);
+    if (session !== cameraSession) {
+      input.getTracks().forEach(track => track.stop());
+      return;
     }
-
+    stream = input;
+    videoEl.srcObject = input;
+    await videoEl.play();
+    if (session !== cameraSession) return;
+    cameraMessage('正在加载手势模型…');
+    setStatus('首次加载需要一些时间，请保持网络连接');
+    let detector;
+    try {
+      detector = await prepareHands();
+    } catch {
+      if (session !== cameraSession) return;
+      modelSource = modelSource === handBase ? handFallback : handBase;
+      cameraMessage('正在切换模型下载线路…');
+      detector = await prepareHands();
+    }
+    if (session !== cameraSession) return;
+    detector.onResults(results => {
+      if (session === cameraSession && cameraOn) onHandResults(results);
+    });
     cameraOn = true;
     setCamUI(true);
-    setStatus('摄像头已开启 · 请把手放进画面', true);
-    pump();
+    dotEl.className = 'dot wait';
+    onResize();
+    setStatus('模型已就绪 · 请把整只手放进画面', true);
+    pump(session, detector);
   } catch (err) {
-    console.warn('[camera]', err);
-    const msg = err && err.message ? err.message : String(err);
-    dotEl.className = 'dot';
+    if (session !== cameraSession) return;
     stopCamera(true);
-    setStatus('摄像头不可用（' + msg + '）· 可直接点击完成仪式', false, true);
+    setStatus('手势暂不可用（' + err.message + '）· 请重新开启', false, true);
   } finally {
-    btnCam.disabled = false;
+    if (session === cameraSession) {
+      startingCamera = false;
+      btnCam.disabled = false;
+    }
   }
 }
 
 function stopCamera(silent = false) {
-  cameraOn = false;
+  ++cameraSession;
+  cameraOn = startingCamera = false;
+  btnCam.disabled = false;
+  if (frameHandle != null) {
+    if (videoEl.cancelVideoFrameCallback) videoEl.cancelVideoFrameCallback(frameHandle);
+    else cancelAnimationFrame(frameHandle);
+    frameHandle = null;
+  }
+  clearTimeout(frameFallback);
+  videoEl.parentElement.classList.remove('seeking');
   if (stream) {
     stream.getTracks().forEach(t => t.stop());
     stream = null;
   }
-  try { videoEl.srcObject = null; } catch (_) {}
-  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-  gesture.active = false;
-  gesture.openness = 0;
-  gesture.pinch = 0;
+  videoEl.srcObject = null;
+  clearTracking();
   setCamUI(false);
-  dotEl.className = 'dot';
+  onResize();
   if (!silent) setStatus('已关闭手势识别 · 可继续点击互动', false, true);
 }
 
-async function pump() {
-  if (!cameraOn) return;
-  const now = performance.now();
-  if (!mpBusy && now - lastSend > 55 && videoEl.readyState >= 2) {
-    lastSend = now;
-    mpBusy = true;
+// 一次只处理一帧；用视频新帧驱动推理，不重复送入同一帧。
+function pump(session, detector) {
+  let failures = 0, previous = -Infinity, videoTime = -1;
+  const running = () => cameraOn && session === cameraSession;
+  const schedule = () => {
+    if (!running()) return;
+    if (!videoEl.requestVideoFrameCallback) {
+      frameHandle = requestAnimationFrame(processFrame);
+      return;
+    }
+    // 有些手机在视频被上层画布遮挡时会暂停视频回调，仍可从播放时间判断是否有新帧。
+    let pending = true;
+    frameHandle = videoEl.requestVideoFrameCallback((now, metadata) => {
+      if (!pending || !running()) return;
+      pending = false;
+      clearTimeout(frameFallback);
+      processFrame(now, metadata);
+    });
+    frameFallback = setTimeout(() => {
+      if (!pending || !running()) return;
+      pending = false;
+      videoEl.cancelVideoFrameCallback(frameHandle);
+      processFrame(performance.now());
+    }, 180);
+  };
+  async function processFrame(now, metadata) {
+    if (!running()) return;
+    const time = metadata?.mediaTime ?? videoEl.currentTime;
+    if (videoEl.readyState < 2 || time === videoTime || now - previous < 32) {
+      schedule();
+      return;
+    }
+    previous = now;
+    videoTime = time;
     try {
-      await hands.send({ image: videoEl });
-    } catch (e) { /* ignore single frame */ }
-    mpBusy = false;
+      await withTimeout(detector.send({image:videoEl}), 8000);
+      failures = 0;
+    } catch (error) {
+      if (!running()) return;
+      if (++failures >= 3 || error.message === '手势模型响应超时') {
+        stopCamera(true);
+        hands = null;
+        try { await detector.close(); } catch {}
+        setStatus('手势跟踪中断，请重新开启摄像头', false, true);
+        return;
+      }
+    }
+    schedule();
   }
-  if (cameraOn) requestAnimationFrame(pump);
+  schedule();
 }
 
 btnCam.addEventListener('click', () => {
   if (cameraOn) stopCamera();
   else startCamera();
 });
-camCloseBtn.addEventListener('click', () => {
-  if (cameraOn) stopCamera();
-  else setCamUI(false);
-});
+camCloseBtn.addEventListener('click', () => stopCamera());
+
+const holdTimer = createHoldTimer();
+let lastHandTime = 0;
+let lostTimer;
+const pct = v => Math.round(clamp01(v) * 100);
+
+function clearTracking() {
+  clearTimeout(lostTimer);
+  if (cameraOn) dotEl.className = 'dot wait';
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  Object.assign(gesture, { active:false, handCount:0, lastSeen:0, heart:false, peace:false,
+    oneFinger:false, thumbsUp:false, openness:0, pinch:0 });
+  lastHandTime = 0;
+  holdTimer.reset();
+  ritual.holdPinch = ritual.holdHeart = ritual.holdPeace = ritual.holdThumb = ritual.holdFinger = 0;
+  barOpen.style.width = barPinch.style.width = '0%';
+}
 
 function onHandResults(results) {
-  drawOverlay(results);
-
   const list = results.multiHandLandmarks || [];
-  gesture.handCount = list.length;
-
-  if (list.length === 0) {
-    gesture.active = false;
-    gesture.heart = false;
-    gesture.oneFinger = false;
-    // 手离开画面：保持量缓缓衰减（容忍 MediaPipe 偶发丢帧），而不是立刻清零
-    ritual.holdPinch *= 0.92;
-    ritual.holdHeart *= 0.92;
-    ritual.holdPeace *= 0.92;
-    ritual.holdThumb *= 0.92;
-    ritual.holdFinger *= 0.92;
-    if (performance.now() - gesture.lastSeen > 800) {
-      setStatus('未检测到手 · 可继续用鼠标操作');
-      barOpen.style.width = (state.spread * 100) + '%';
-      barPinch.style.width = '0%';
+  const now = performance.now();
+  if (!list.length) {
+    // 短缺帧不积累动作时长，也不让上一帧的骨架立刻闪灭。
+    updateRitualGestures(now, false);
+    if (now - gesture.lastSeen > 180) {
+      gesture.active = false;
+      gesture.handCount = 0;
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      dotEl.className = 'dot wait';
+    }
+    if (now - gesture.lastSeen > 600 && !['wishing','ready','blown'].includes(ritual.stage)) {
+      videoEl.parentElement.classList.add('seeking');
+      setStatus('请让整只手入镜，掌心朝向镜头');
     }
     return;
   }
-
+  if (now - gesture.lastSeen > 450) clearTracking();
+  clearTimeout(lostTimer);
+  lostTimer = setTimeout(clearTracking, 600);
+  gesture.handCount = list.length;
   gesture.active = true;
-  gesture.lastSeen = performance.now();
+  gesture.lastSeen = now;
+  videoEl.parentElement.classList.remove('seeking');
+  dotEl.className = 'dot live';
+  drawOverlay(results);
   analyzeHand(list[0]);
 }
 
-let lastHandTime = 0;
-const pct = v => Math.round(clamp01(v) * 100);
-
 function analyzeHand(lm) {
-  const d = (i, j) => Math.hypot(
-    lm[i].x - lm[j].x,
-    lm[i].y - lm[j].y,
-    (lm[i].z - lm[j].z) * 0.6
-  );
-
-  const palm = Math.max(0.02, d(0, 9));
-
-  const indexExt = d(8, 0) > d(6, 0) * 1.12;
-  const middleExt = d(12, 0) > d(10, 0) * 1.12;
-  const ringExt = d(16, 0) > d(14, 0) * 1.12;
-  const pinkyExt = d(20, 0) > d(18, 0) * 1.12;
-
-  let ext = 0;
-  if (indexExt) ext++;
-  if (middleExt) ext++;
-  if (ringExt) ext++;
-  if (pinkyExt) ext++;
-  const thumbExt = d(4, 17) / palm > 1.08;
-
-  const opennessRaw = clamp01((ext + (thumbExt ? 1 : 0)) / 5);
-  const pinchRaw = clamp01((0.66 - d(4, 8) / palm) / 0.42);
-
-  // 🫰 单手比心（对真手势宽松好触发，同时严格排除握拳与张掌）：
-  // 1) 中指、无名指收拢（小指轻微翘起也容忍，避免真手自然动作被误拒）；
-  // 2) 拇指尖(4)与食指尖(8)/远端关节(7)贴近交叉；
-  // 3) 拇指/食指明显举起（高于指根 5 且高于收拢的中指尖 12，且食指尖没有像握拳那样深缩进掌心）
-  const heartCurled = !middleExt && !ringExt && !(pinkyExt && indexExt);
-  const topHeartY = Math.min(lm[4].y, lm[8].y);
-  const heartRaised = Math.max(d(4, 0), d(8, 0)) / palm > 1.04 &&
-    d(8, 0) > d(6, 0) * 0.88 &&
-    topHeartY < lm[5].y - palm * 0.05 &&
-    topHeartY < lm[12].y - palm * 0.05;
-  const heartCross = Math.min(d(4, 8), d(4, 7), d(3, 8)) / palm < 0.52 &&
-    d(4, 8) / palm < 0.64;
-  const heart = heartCurled && heartRaised && heartCross;
-
-  // ☝🏻 比 1：仅食指伸直，中/无名/小指明确收拢（拇指自然收拢，不作要求）
-  const oneFinger = indexExt && !middleExt && !ringExt && !pinkyExt;
-
-  // ✌🏻：食指 + 中指伸直，无名指 + 小指收拢
-  const peace = indexExt && middleExt && !ringExt && !pinkyExt;
-
-  // 👍🏻：拇指向上伸展（指尖明显高于拇指根部），其余四指全部收拢
-  const noFingers = !indexExt && !middleExt && !ringExt && !pinkyExt;
-  const thumbUp = thumbExt &&
-    lm[4].y < lm[2].y - 0.02 &&                       // 指尖高于拇指根部
-    Math.abs(lm[4].x - lm[2].x) < 0.20 &&             // 竖直而非横伸
-    d(4, 0) / palm > 1.05;
-  const thumbsUp = noFingers && thumbUp;
-
-  gesture.heart = heart;
-  gesture.peace = peace;
-  gesture.thumbsUp = thumbsUp;
-  gesture.oneFinger = oneFinger;
-
-  gesture.openness = damp(gesture.openness, opennessRaw, 9, 1 / 30);
-  gesture.pinch = damp(gesture.pinch, pinchRaw, 9, 1 / 30);
+  const now = performance.now();
+  const elapsed = lastHandTime ? (now - lastHandTime) / 1000 : 0;
+  const dt = elapsed > 0 && elapsed <= 0.45 ? Math.min(elapsed, 0.18) : 1 / 15;
+  lastHandTime = now;
+  const pose = readHand(lm, videoEl.videoWidth, videoEl.videoHeight);
+  const { heart, peace, thumbsUp, oneFinger } = pose;
+  Object.assign(gesture, { heart, peace, thumbsUp, oneFinger });
+  gesture.openness = damp(gesture.openness, pose.openness, 13, dt);
+  gesture.pinch = damp(gesture.pinch, pose.pinch, 13, dt);
 
   // 21 / 花束 / 时光星河阶段锁定形态，不插手扩散；其余阶段捏合时主动聚拢成蛋糕
   const shapeStages = !!passage || ritual.stage === 'lit' || ritual.stage === 'age21' || ritual.stage === 'bouquet' || ritual.stage === 'posed';
@@ -2550,10 +2595,7 @@ function analyzeHand(lm) {
   }
   state.flameTarget = 1.0 + gesture.pinch * 0.85;
 
-  const nowH = performance.now();
-  const hdt = lastHandTime ? clamp((nowH - lastHandTime) / 1000, 0.01, 0.25) : 1 / 30;
-  lastHandTime = nowH;
-  updateRitualGestures(hdt);
+  updateRitualGestures(now);
 
   // 状态文案：每个手势的保持进度都要有反馈；吹蜡烛/许愿倒计时阶段不覆盖状态栏
   if (ritual.stage !== 'ready' && ritual.stage !== 'wishing' && ritual.stage !== 'blown') {
@@ -2580,6 +2622,9 @@ function analyzeHand(lm) {
       label = '单手比个心 🫰 点亮专属 21 岁';
     } else if (ritual.stage === 'gathered') {
       label = '闭上眼睛，默念你的心愿 · 点下方按钮许愿';
+    } else if (thumbsUp || peace || oneFinger) {
+      const seen = thumbsUp ? '点赞' : peace ? '比耶' : '比 1';
+      label = '已识别' + seen + ' · 捏合拇指和食指点燃蜡烛';
     } else if (gesture.pinch > 0.58) {
       label = `检测到：捏合聚拢 · 拉近 ${Math.round(gesture.pinch * 100)}%`;
     } else if (gesture.openness > 0.74) {
@@ -2597,76 +2642,38 @@ function analyzeHand(lm) {
   barPinch.style.width = (gesture.pinch * 100) + '%';
 }
 
-function updateRitualGestures(dt) {
+function updateRitualGestures(now, detected = true) {
   if (ritual.leaving) return;
-
-  // ① 捏合保持 0.8 秒 → 聚拢并点燃
-  if (ritual.stage === 'unlit') {
-    ritual.holdPinch = gesture.pinch > 0.58
-      ? ritual.holdPinch + dt
-      : Math.max(0, ritual.holdPinch - dt * 1.6);
-    if (ritual.holdPinch >= 0.8) {
-      ritual.holdPinch = 0;
-      igniteCandle('捏合手势');
-    }
+  const stage = ritual.stage;
+  function hold(field, matches, duration) {
+    ritual[field] = holdTimer.sample(stage, detected && matches, now, ritual[field]);
+    return ritual[field] >= duration;
   }
-
-  // ② 单手比心 🫰 保持 0.6 秒 → 粒子变成发光数字 21
-  // 防连触保护：刚捏合点火完需先松开一次手（或 1.4 秒后自动解锁），避免连跳也不卡死
-  if (ritual.stage === 'lit') {
+  // 同一帧最多推进一步；保留点燃后的松手保护和星河过渡锁。
+  if (stage === 'unlit') {
+    if (hold('holdPinch', gesture.pinch > 0.58, 0.8)) igniteCandle('捏合手势');
+  } else if (stage === 'lit') {
     if (ritual.waitHeartRelease) {
-      ritual.holdHeart = 0;
-      if ((!gesture.heart && gesture.pinch < 0.48) || ritual.t >= 1.4) {
+      if ((detected && !gesture.heart && gesture.pinch < 0.48) || ritual.t >= 1.4)
         ritual.waitHeartRelease = false;
-      }
-    } else if (ritual.t >= 0.5) {
-      ritual.holdHeart = gesture.heart
-        ? ritual.holdHeart + dt
-        : Math.max(0, ritual.holdHeart - dt * 1.4);
-      if (ritual.holdHeart >= HEART_HOLD) {
-        ritual.holdHeart = 0;
-        age21Morph('单手比心');
-      }
+    } else if (ritual.t >= 0.5 && hold('holdHeart', gesture.heart, HEART_HOLD)) {
+      age21Morph('单手比心');
     }
+  } else if (stage === 'age21') {
+    if (hold('holdPeace', gesture.peace, PEACE_HOLD)) bouquetMorph('比耶手势');
+  } else if (stage === 'bouquet') {
+    if (hold('holdFinger', gesture.oneFinger, FINGER_HOLD)) posePhotos('比 1 手势');
+  } else if (stage === 'posed' && !passage) {
+    if (hold('holdThumb', gesture.thumbsUp, THUMB_HOLD)) gatherBack('点赞手势');
   }
-
-  // ③ 比耶 ✌🏻 保持 0.7 秒 → 变成花束
-  if (ritual.stage === 'age21') {
-    ritual.holdPeace = gesture.peace
-      ? ritual.holdPeace + dt
-      : Math.max(0, ritual.holdPeace - dt * 1.6);
-    if (ritual.holdPeace >= PEACE_HOLD) {
-      ritual.holdPeace = 0;
-      bouquetMorph('比耶手势');
-    }
-  }
-
-  // ④ 比 1 ☝🏻 保持 0.7 秒 → 花束散成星空 + 打开时光星河
-  if (ritual.stage === 'bouquet') {
-    ritual.holdFinger = gesture.oneFinger
-      ? ritual.holdFinger + dt
-      : Math.max(0, ritual.holdFinger - dt * 1.6);
-    if (ritual.holdFinger >= FINGER_HOLD) {
-      ritual.holdFinger = 0;
-      posePhotos('比 1 手势');
-    }
-  }
-
-  // ⑤ 点赞 👍🏻 保持 0.7 秒 → 聚拢回蛋糕
-  if (ritual.stage === 'posed') {
-    ritual.holdThumb = !passage && gesture.thumbsUp
-      ? ritual.holdThumb + dt
-      : Math.max(0, ritual.holdThumb - dt * 1.6);
-    if (ritual.holdThumb >= THUMB_HOLD) {
-      ritual.holdThumb = 0;
-      gatherBack('点赞手势');
-    }
-  }
-
-  // ⑥ 许愿为纯点击交互，这里不做手势识别
 }
 
 function drawOverlay(results) {
+  // 竖屏前摄的实际帧可能是 480×640。骨架与视频使用相同的比例、镜像和留边。
+  if (videoEl.videoWidth && videoEl.videoHeight) {
+    const height = Math.round(overlayCanvas.width * videoEl.videoHeight / videoEl.videoWidth);
+    if (overlayCanvas.height !== height) overlayCanvas.height = height;
+  }
   const w = overlayCanvas.width;
   const h = overlayCanvas.height;
   overlayCtx.clearRect(0, 0, w, h);
@@ -2677,19 +2684,24 @@ function drawOverlay(results) {
   for (const lm of list) {
     const pts = lm.map(p => ({ x: p.x * w, y: p.y * h }));
 
-    overlayCtx.strokeStyle = 'rgba(255,205,140,0.85)';
-    overlayCtx.lineWidth = 2;
+    overlayCtx.lineCap = 'round';
+    const size = Math.max(w, h) / 320;
     overlayCtx.beginPath();
     for (const [a, b] of HAND_CONNECTIONS) {
       overlayCtx.moveTo(pts[a].x, pts[a].y);
       overlayCtx.lineTo(pts[b].x, pts[b].y);
     }
+    overlayCtx.strokeStyle = 'rgba(35,18,4,.75)';
+    overlayCtx.lineWidth = 5 * size;
+    overlayCtx.stroke();
+    overlayCtx.strokeStyle = '#ffbe65';
+    overlayCtx.lineWidth = 2.6 * size;
     overlayCtx.stroke();
 
     overlayCtx.fillStyle = '#ffe9c2';
     for (const p of pts) {
       overlayCtx.beginPath();
-      overlayCtx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
+      overlayCtx.arc(p.x, p.y, 3.5 * size, 0, Math.PI * 2);
       overlayCtx.fill();
     }
   }
@@ -3252,7 +3264,7 @@ ritualEl.addEventListener('input', e => {
 function onResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  const pr = Math.min(window.devicePixelRatio || 1, cameraOn ? 1.4 : 2);
 
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
@@ -3462,7 +3474,8 @@ function animate() {
     fpsFrames = 0;
   }
 
-  renderer.render(scene, camera);
+  // 星河有独立的画布。过渡结束后暂停背后的蛋糕渲染，给手部跟踪留出 GPU 时间。
+  if (passage || ritual.stage !== 'posed') renderer.render(scene, camera);
 }
 
 /* ============================================================================
@@ -3525,7 +3538,7 @@ requestAnimationFrame(() => {
 document.addEventListener('visibilitychange', () => {
   SoundEngine.setHidden(document.hidden);
   if (document.hidden) {
-    if (cameraOn) stopCamera();
+    if (cameraOn || startingCamera) stopCamera();
     if (micOn) stopMic();
   }
 });
